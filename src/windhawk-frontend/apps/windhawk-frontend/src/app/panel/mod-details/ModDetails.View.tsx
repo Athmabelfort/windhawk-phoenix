@@ -11,6 +11,7 @@ import type {
 import { Badge, Button, Card, Radio, Result, Tooltip } from 'antd';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import styled, { css } from 'styled-components';
 import { compareToRepository } from '../shared/updateOffer';
 import { useScrollRestoration } from '../shared/useScrollRestoration';
@@ -473,12 +474,19 @@ export function ModDetailsView(props: ModDetailsViewProps) {
   const clearsCreateButton =
     !!appViewProps && !!goBack && !devModeOptOut;
 
+  const location = useLocation();
+  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const validatedRequestedTab =
+    TAB_KEYS.find((key) => key === requestedTab) ?? null;
+
   // Internal UI state
   const remembersActiveTab = !!appViewProps?.remembersActiveTab;
-  // The tab a mod opens on: the one this screen was left on where that outlives
-  // the screen, and the mod's details otherwise.
+  // The tab a mod opens on: explicit `?tab=` wins (e.g. card quick-settings),
+  // otherwise the remembered tab where supported, falling back to details.
   const openingTab = () =>
-    (remembersActiveTab ? readStoredTab() : null) ?? 'details';
+    validatedRequestedTab ??
+    (remembersActiveTab ? readStoredTab() : null) ??
+    'details';
   const [activeTab, setActiveTab] = useState<TabKey>(openingTab);
 
   // The mod on screen can change without this component being built again, and

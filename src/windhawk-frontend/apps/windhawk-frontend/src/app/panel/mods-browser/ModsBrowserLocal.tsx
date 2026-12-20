@@ -17,9 +17,9 @@ import {
   type ModMetadata,
   type RepositoryDetails,
 } from '@app/webviewIPCMessages';
-import { faFilter, faGripVertical, faHdd, faList, faSearch, faStar } from '@fortawesome/free-solid-svg-icons';
+import { faFilter, faGripVertical, faHdd, faList, faSearch, faStar, faThumbtack } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { App, Button, Empty, type InputRef } from 'antd';
+import { App, Button, Empty, Tooltip, type InputRef } from 'antd';
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -58,7 +58,14 @@ import { actionTargets, ModSelectionBar, useModSelection } from './selection';
 import { ModUpdateWizard, UpdatesAvailableBar } from './update-wizard';
 import { useCancelModOperation } from './useCancelModOperation';
 import { useInstalledMods } from './useInstalledMods';
+import { useModFavorites } from './useModFavorites';
 import { useSearchAutoFocus } from './useSearchAutoFocus';
+import {
+  QuickFilterChips,
+  SearchShortcutBadge,
+  StatusDot,
+  StatusSummaryPill,
+} from './QuickFilterBar';
 
 // Where the grid/list choice is kept for the next visit. Anything else stored
 // reads as the grid, which is what an unwritten key gives.
@@ -67,8 +74,14 @@ const VIEW_MODE_STORAGE_KEY = 'modsBrowserViewMode';
 const SectionHeader = styled.div`
   display: flex;
   justify-content: space-between;
-  align-items: start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-top: 20px;
+
+  > h2 {
+    margin: 0;
+  }
 `;
 
 const SectionIcon = styled(FontAwesomeIcon)`
@@ -178,7 +191,8 @@ function modMatchesFilter(
   modId: string,
   mod: InstalledModEntry,
   filterWords: string[],
-  filterOptions: Set<string>
+  filterOptions: Set<string>,
+  favorites: Set<string>
 ): boolean {
   const textMatch = filterWords.every(
     (filterWord) =>
@@ -204,6 +218,14 @@ function modMatchesFilter(
     filterOptions.has('update-available') &&
     !modHasUpdateOnOffer(modId, mod)
   ) {
+    return false;
+  }
+
+  if (filterOptions.has('favorites') && !favorites.has(modId)) {
+    return false;
+  }
+
+  if (filterOptions.has('local') && !isLocalModId(modId)) {
     return false;
   }
 
@@ -283,6 +305,13 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
     readStoredValue(VIEW_MODE_STORAGE_KEY) === 'list' ? 'list' : 'grid'
   );
   const [searchInputFocused, setSearchInputFocused] = useState(false);
+  const {
+    favorites,
+    isFavorite,
+    toggleFavorite,
+    pinFavoritesToTop,
+    setPinFavoritesToTop,
+  } = useModFavorites();
 
   // Which column each block's table is sorted by, held here rather than inside
   // antd or inside the tables: the mods are ordered from it, and so is what the
@@ -332,6 +361,7 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
   const [filterSnapshot, setFilterSnapshot] = useState<{
     filterText: string;
     filterOptions: Set<string>;
+    favorites: Set<string>;
     source: Record<string, InstalledModEntry>;
     at: number;
     ids: Set<string>;
@@ -341,7 +371,9 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
     const filterChanged =
       !filterSnapshot ||
       filterSnapshot.filterText !== filterText ||
-      filterSnapshot.filterOptions !== filterOptions;
+      filterSnapshot.filterOptions !== filterOptions ||
+      (filterOptions.has('favorites') &&
+        filterSnapshot.favorites !== favorites);
 
     // The set is replaced whenever anything in it moves, so its identity is what
     // says there is something to decide again.
@@ -356,7 +388,7 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
       const ids = new Set<string>();
       for (const [modId, mod] of Object.entries(installedMods)) {
         const keep =
-          modMatchesFilter(modId, mod, filterWords, filterOptions) ||
+          modMatchesFilter(modId, mod, filterWords, filterOptions, favorites) ||
           (!!frozen && frozen.ids.has(modId) && modWrittenSince(modId, at));
         if (keep) {
           ids.add(modId);
@@ -366,6 +398,7 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
       setFilterSnapshot({
         filterText,
         filterOptions,
+        favorites,
         source: installedMods,
         at,
         ids,
@@ -387,6 +420,15 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
       .sort((a, b) => {
         const [modIdA, modA] = a;
         const [modIdB, modB] = b;
+
+        if (pinFavoritesToTop) {
+          const favA = favorites.has(modIdA);
+          const favB = favorites.has(modIdB);
+          if (favA !== favB) {
+            return favA ? -1 : 1;
+          }
+        }
+
         const modAIsLocal = isLocalModId(modIdA);
         const modBIsLocal = isLocalModId(modIdB);
 
@@ -411,7 +453,7 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
 
         return 0;
       });
-  }, [installedMods, filterSnapshot]);
+  }, [installedMods, filterSnapshot, favorites, pinFavoritesToTop]);
 
   // The listed mods by id, for the blocks below: they hold ids, and a card is
   // drawn from what the mod says about itself.
@@ -940,6 +982,28 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
         isLocal={isLocalModId(modId)}
         isExternal={isExternalModId(modId)}
         description={mod.metadata?.description}
+        targetProcesses={mod.metadata?.include}
+        favorite={{
+          active: isFavorite(modId),
+          onToggle: () => toggleFavorite(modId),
+          label: t(
+            isFavorite(modId) ? 'mod.removeFavorite' : 'mod.addFavorite',
+            {
+              defaultValue: isFavorite(modId)
+                ? 'Remove from favorites'
+                : 'Add to favorites',
+            }
+          ) as string,
+        }}
+        quickSettingsAction={{
+          label: t('mod.quickSettings', {
+            defaultValue: 'Mod settings',
+          }) as string,
+          onClick: () => {
+            setDetailsButtonClicked(true);
+            navigate('/mods/local/' + modId + '?tab=settings');
+          },
+        }}
         buttons={[
           {
             type: 'action',
@@ -1032,6 +1096,19 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
     setMoveModal('closing');
   };
 
+  const allInstalledEntries = Object.entries(installedMods);
+  const totalInstalledCount = allInstalledEntries.length;
+  const activeInstalledCount = allInstalledEntries.filter(([, mod]) =>
+    modIsRunning(mod.config)
+  ).length;
+  const disabledInstalledCount = totalInstalledCount - activeInstalledCount;
+  const favoriteInstalledCount = allInstalledEntries.filter(([modId]) =>
+    favorites.has(modId)
+  ).length;
+  const localInstalledCount = allInstalledEntries.filter(([modId]) =>
+    isLocalModId(modId)
+  ).length;
+
   return (
     <>
       <ContentWrapper $hidden={!!displayedModId}>
@@ -1040,85 +1117,189 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
             <h2>
               <SectionIcon icon={faHdd} /> {t('home.installedMods.title')}
             </h2>
+            {!noInstalledMods && (
+              <StatusSummaryPill data-testid="installed-mods-summary">
+                <StatusDot $active={activeInstalledCount > 0} />
+                <span>
+                  {t('home.summary.activeOfTotal', {
+                    active: activeInstalledCount,
+                    total: totalInstalledCount,
+                    defaultValue: `${activeInstalledCount} active of ${totalInstalledCount}`,
+                  })}
+                </span>
+              </StatusSummaryPill>
+            )}
           </SectionHeader>
           <UpdatesAvailableBar
             count={updatableMods.length}
             onOpen={() => setUpdateWizardOpen(true)}
           />
           {!noInstalledMods && (
-            <SearchFilterContainer>
-              <SearchFilterInput
-                ref={searchInputRef}
-                autoFocus={!isMobile && searchAutoFocus}
-                contextMenuItems={searchContextMenuItems}
-                data-testid="mods-search"
-                prefix={<FontAwesomeIcon icon={faSearch} />}
-                placeholder={t(isMobile || searchInputFocused ? 'modSearch.placeholder' : 'modSearch.placeholderWithHint') as string}
-                allowClear
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                onFocus={() => setSearchInputFocused(true)}
-                onBlur={() => setSearchInputFocused(false)}
-              />
-              <DropdownModal
-                placement="bottomRight"
-                trigger={['click']}
-                arrow={true}
-                open={filterDropdownOpen}
-                // A filter picked from the menu leaves it open for the next;
-                // Clear filters closes it itself.
-                onOpenChange={(open, { source }) => {
-                  if (source === 'trigger') {
-                    setFilterDropdownOpen(open);
+            <>
+              <SearchFilterContainer>
+                <SearchFilterInput
+                  ref={searchInputRef}
+                  autoFocus={!isMobile && searchAutoFocus}
+                  contextMenuItems={searchContextMenuItems}
+                  data-testid="mods-search"
+                  prefix={<FontAwesomeIcon icon={faSearch} />}
+                  suffix={
+                    !isMobile && !searchInputFocused && !filterText ? (
+                      <SearchShortcutBadge aria-hidden>/</SearchShortcutBadge>
+                    ) : undefined
                   }
-                }}
-                menu={{
-                  items: [
-                    {
-                      label: t('home.filter.enabled'),
-                      key: 'enabled',
-                    },
-                    {
-                      label: t('home.filter.disabled'),
-                      key: 'disabled',
-                    },
-                    {
-                      label: t('home.filter.updateAvailable'),
-                      key: 'update-available',
-                    },
-                    {
-                      type: 'divider',
-                    },
-                    {
-                      label: t('home.filter.clearFilters'),
-                      key: 'clear-filters',
-                    },
-                  ],
-                  selectedKeys: Array.from(filterOptions),
-                  onClick: (e) => {
-                    if (e.key === 'clear-filters') {
-                      handleClearFilters();
-                      setFilterDropdownOpen(false);
-                    } else {
-                      handleFilterChange(e.key);
+                  placeholder={t(isMobile || searchInputFocused ? 'modSearch.placeholder' : 'modSearch.placeholderWithHint') as string}
+                  allowClear
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  onFocus={() => setSearchInputFocused(true)}
+                  onBlur={() => setSearchInputFocused(false)}
+                />
+                <DropdownModal
+                  placement="bottomRight"
+                  trigger={['click']}
+                  arrow={true}
+                  open={filterDropdownOpen}
+                  onOpenChange={(open, { source }) => {
+                    if (source === 'trigger') {
+                      setFilterDropdownOpen(open);
                     }
-                  },
-                }}
-              >
-                <IconButton
-                  type={filterOptions.size > 0 ? 'primary' : undefined}
-                  data-testid="mods-filter"
+                  }}
+                  menu={{
+                    items: [
+                      {
+                        label: t('home.filter.enabled'),
+                        key: 'enabled',
+                      },
+                      {
+                        label: t('home.filter.disabled'),
+                        key: 'disabled',
+                      },
+                      {
+                        label: t('home.filter.updateAvailable'),
+                        key: 'update-available',
+                      },
+                      {
+                        label: t('home.filter.favorites', {
+                          defaultValue: 'Favorites',
+                        }),
+                        key: 'favorites',
+                      },
+                      {
+                        label: t('home.filter.local', {
+                          defaultValue: 'Edited locally',
+                        }),
+                        key: 'local',
+                      },
+                      {
+                        type: 'divider',
+                      },
+                      {
+                        label: t('home.filter.clearFilters'),
+                        key: 'clear-filters',
+                      },
+                    ],
+                    selectedKeys: Array.from(filterOptions),
+                    onClick: (e) => {
+                      if (e.key === 'clear-filters') {
+                        handleClearFilters();
+                        setFilterDropdownOpen(false);
+                      } else {
+                        handleFilterChange(e.key);
+                      }
+                    },
+                  }}
                 >
-                  <FontAwesomeIcon icon={faFilter} />
+                  <IconButton
+                    type={filterOptions.size > 0 ? 'primary' : undefined}
+                    data-testid="mods-filter"
+                  >
+                    <FontAwesomeIcon icon={faFilter} />
+                  </IconButton>
+                </DropdownModal>
+                <Tooltip
+                  title={t('home.filter.pinFavorites', {
+                    defaultValue: 'Pin favorites to top',
+                  })}
+                  placement="bottom"
+                >
+                  <IconButton
+                    type={pinFavoritesToTop ? 'primary' : undefined}
+                    ghost={pinFavoritesToTop}
+                    aria-pressed={pinFavoritesToTop}
+                    data-testid="mods-pin-favorites"
+                    onClick={() => setPinFavoritesToTop(!pinFavoritesToTop)}
+                  >
+                    <FontAwesomeIcon icon={faThumbtack} />
+                  </IconButton>
+                </Tooltip>
+                <IconButton
+                  data-testid="mods-view-toggle"
+                  onClick={() => handleViewModeChange(viewMode === 'grid' ? 'list' : 'grid')}
+                >
+                  <FontAwesomeIcon icon={viewMode === 'grid' ? faList : faGripVertical} />
                 </IconButton>
-              </DropdownModal>
-              <IconButton
-                data-testid="mods-view-toggle"
-                onClick={() => handleViewModeChange(viewMode === 'grid' ? 'list' : 'grid')}
-              >
-                <FontAwesomeIcon icon={viewMode === 'grid' ? faList : faGripVertical} />
-              </IconButton>
-            </SearchFilterContainer>
+              </SearchFilterContainer>
+              <QuickFilterChips
+                items={[
+                  {
+                    key: 'all',
+                    label: t('home.quickFilters.all', { defaultValue: 'All' }),
+                    count: totalInstalledCount,
+                    active: filterOptions.size === 0,
+                    onClick: handleClearFilters,
+                  },
+                  {
+                    key: 'enabled',
+                    label: t('home.quickFilters.active', { defaultValue: 'Active' }),
+                    count: activeInstalledCount,
+                    active: filterOptions.has('enabled'),
+                    onClick: () => handleFilterChange('enabled'),
+                  },
+                  {
+                    key: 'disabled',
+                    label: t('home.quickFilters.disabled', { defaultValue: 'Disabled' }),
+                    count: disabledInstalledCount,
+                    active: filterOptions.has('disabled'),
+                    onClick: () => handleFilterChange('disabled'),
+                  },
+                  {
+                    key: 'favorites',
+                    label: t('home.quickFilters.favorites', { defaultValue: 'Favorites' }),
+                    count: favoriteInstalledCount,
+                    icon: faStar,
+                    active: filterOptions.has('favorites'),
+                    onClick: () => handleFilterChange('favorites'),
+                  },
+                  ...(updatableMods.length > 0
+                    ? [
+                        {
+                          key: 'update-available',
+                          label: t('home.quickFilters.updates', {
+                            defaultValue: 'Updates',
+                          }),
+                          count: updatableMods.length,
+                          active: filterOptions.has('update-available'),
+                          onClick: () => handleFilterChange('update-available'),
+                        },
+                      ]
+                    : []),
+                  ...(localInstalledCount > 0
+                    ? [
+                        {
+                          key: 'local',
+                          label: t('home.quickFilters.local', {
+                            defaultValue: 'Local',
+                          }),
+                          count: localInstalledCount,
+                          active: filterOptions.has('local'),
+                          onClick: () => handleFilterChange('local'),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </>
           )}
           {/* The bar and the list it acts on, in one block, because the bar is
               sticky and sticks for as long as its containing block is on
