@@ -1179,7 +1179,29 @@ class HookSymbolsSession {
 
    private:
     static ULONGLONG ParseCachedOffset(std::wstring_view address) {
-        return std::wcstoull(std::wstring(address).c_str(), nullptr, 10);
+        if (address.empty()) {
+            return (std::numeric_limits<ULONGLONG>::max)();
+        }
+
+        ULONGLONG value = 0;
+        constexpr ULONGLONG kMaxDiv10 =
+            (std::numeric_limits<ULONGLONG>::max)() / 10;
+        constexpr ULONGLONG kMaxMod10 =
+            (std::numeric_limits<ULONGLONG>::max)() % 10;
+
+        for (WCHAR ch : address) {
+            if (ch < L'0' || ch > L'9') {
+                return (std::numeric_limits<ULONGLONG>::max)();
+            }
+            ULONGLONG digit = static_cast<ULONGLONG>(ch - L'0');
+            if (value > kMaxDiv10 ||
+                (value == kMaxDiv10 && digit > kMaxMod10)) {
+                return (std::numeric_limits<ULONGLONG>::max)();
+            }
+            value = value * 10 + digit;
+        }
+
+        return value;
     }
 
     void CalculateHookSymbolsInitialParams() {
@@ -1337,6 +1359,133 @@ std::wstring GetWindowsVersionForLogging() {
 
     return *result;
 }
+
+#ifdef WH_HOOKING_ENGINE_MINHOOK
+PCWSTR MinHookStatusToWString(MH_STATUS status) {
+    switch (status) {
+        case MH_OK:
+            return L"MH_OK";
+        case MH_ERROR_ALREADY_INITIALIZED:
+            return L"MH_ERROR_ALREADY_INITIALIZED";
+        case MH_ERROR_NOT_INITIALIZED:
+            return L"MH_ERROR_NOT_INITIALIZED";
+        case MH_ERROR_ALREADY_CREATED:
+            return L"MH_ERROR_ALREADY_CREATED";
+        case MH_ERROR_NOT_CREATED:
+            return L"MH_ERROR_NOT_CREATED";
+        case MH_ERROR_ENABLED:
+            return L"MH_ERROR_ENABLED";
+        case MH_ERROR_DISABLED:
+            return L"MH_ERROR_DISABLED";
+        case MH_ERROR_NOT_EXECUTABLE:
+            return L"MH_ERROR_NOT_EXECUTABLE";
+        case MH_ERROR_UNSUPPORTED_FUNCTION:
+            return L"MH_ERROR_UNSUPPORTED_FUNCTION";
+        case MH_ERROR_MEMORY_ALLOC:
+            return L"MH_ERROR_MEMORY_ALLOC";
+        case MH_ERROR_MEMORY_PROTECT:
+            return L"MH_ERROR_MEMORY_PROTECT";
+        case MH_ERROR_MODULE_NOT_FOUND:
+            return L"MH_ERROR_MODULE_NOT_FOUND";
+        case MH_ERROR_FUNCTION_NOT_FOUND:
+            return L"MH_ERROR_FUNCTION_NOT_FOUND";
+        default:
+            return L"MH_UNKNOWN";
+    }
+}
+#endif
+
+// Describes a target pointer as "module.dll+0xRVA" for actionable hook failure logs.
+std::wstring DescribeAddressModule(void* address) {
+    HMODULE module = nullptr;
+    if (!address ||
+        !GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<PCWSTR>(address), &module) ||
+        !module) {
+        return L"<unknown>";
+    }
+
+    WCHAR path[MAX_PATH];
+    DWORD len = GetModuleFileName(module, path, ARRAYSIZE(path));
+    std::wstring_view fileName(L"<unknown>");
+    if (len > 0 && len < ARRAYSIZE(path)) {
+        fileName = std::wstring_view(path, len);
+        auto slash = fileName.find_last_of(L"\\/");
+        if (slash != std::wstring_view::npos) {
+            fileName = fileName.substr(slash + 1);
+        }
+    }
+
+    ULONG_PTR offset = reinterpret_cast<ULONG_PTR>(address) -
+                       reinterpret_cast<ULONG_PTR>(module);
+    WCHAR formatted[MAX_PATH + 32];
+    swprintf_s(formatted, L"%.*s+0x%IX", static_cast<int>(fileName.length()),
+               fileName.data(), offset);
+    return formatted;
+}
+
+// Plain-data SEH isolation helpers: kept free of C++ objects with destructors
+// so MSVC compiles __try/__except cleanly under /EHsc and a buggy mod cannot
+// crash the host target process during lifecycle entry points.
+struct ModSehFault {
+    bool faulted = false;
+    DWORD code = 0;
+    PVOID address = nullptr;
+};
+
+DWORD CaptureModSehFault(EXCEPTION_POINTERS* ep, ModSehFault* fault) {
+    if (fault && ep && ep->ExceptionRecord) {
+        fault->faulted = true;
+        fault->code = ep->ExceptionRecord->ExceptionCode;
+        fault->address = ep->ExceptionRecord->ExceptionAddress;
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+BOOL InvokeModInitSafely(BOOL(__cdecl* fn)(), ModSehFault* fault) {
+    __try {
+        return fn();
+    } __except (CaptureModSehFault(GetExceptionInformation(), fault)) {
+        return FALSE;
+    }
+}
+
+void InvokeModVoidSafely(void(__cdecl* fn)(), ModSehFault* fault) {
+    __try {
+        fn();
+    } __except (CaptureModSehFault(GetExceptionInformation(), fault)) {
+    }
+}
+
+BOOL InvokeModSettingsChangedExSafely(BOOL(__cdecl* fn)(BOOL*),
+                                      BOOL* reload,
+                                      ModSehFault* fault) {
+    __try {
+        return fn(reload);
+    } __except (CaptureModSehFault(GetExceptionInformation(), fault)) {
+        return FALSE;
+    }
+}
+
+void LogModSehFault(PCWSTR modName,
+                    PCSTR entryPoint,
+                    HMODULE modModule,
+                    const ModSehFault& fault) {
+    auto addrDesc = DescribeAddressModule(fault.address);
+    ULONG_PTR modBase = reinterpret_cast<ULONG_PTR>(modModule);
+    ULONG_PTR faultAddr = reinterpret_cast<ULONG_PTR>(fault.address);
+    if (modBase && faultAddr >= modBase) {
+        LOG(L"Mod %s crashed in %S (SEH 0x%08X at %p [%s], mod+0x%IX) - isolated to protect target process",
+            modName, entryPoint, fault.code, fault.address, addrDesc.c_str(),
+            faultAddr - modBase);
+    } else {
+        LOG(L"Mod %s crashed in %S (SEH 0x%08X at %p [%s]) - isolated to protect target process",
+            modName, entryPoint, fault.code, fault.address, addrDesc.c_str());
+    }
+}
+
+constexpr ULONGLONG kSlowModInitThresholdMs = 500;
 
 }  // namespace
 
@@ -1547,6 +1696,7 @@ bool LoadedMod::Initialize() {
     }
 
     SetTask(L"Initializing...");
+    ULONGLONG startMs = GetTickCount64();
 
     using WH_MOD_INIT_T = BOOL(__cdecl*)();
     auto pWH_ModInit = reinterpret_cast<WH_MOD_INIT_T>(
@@ -1554,9 +1704,28 @@ bool LoadedMod::Initialize() {
     if (pWH_ModInit) {
         ToolModProcess::LegacyModInstanceCheckPatch instanceCheckPatch(
             m_modModule.get(), m_modName.c_str());
-        m_initialized = pWH_ModInit();
+        ModSehFault fault;
+        m_initialized = InvokeModInitSafely(pWH_ModInit, &fault);
+        if (fault.faulted) {
+            LogModSehFault(m_modName.c_str(), "Wh_ModInit", m_modModule.get(),
+                           fault);
+#ifdef WH_HOOKING_ENGINE_MINHOOK
+            // Roll back any hooks the mod queued before crashing.
+            MH_RemoveHookEx(reinterpret_cast<ULONG_PTR>(this), MH_ALL_HOOKS);
+#endif
+            m_initialized = false;
+        }
     } else {
         m_initialized = true;
+    }
+
+    ULONGLONG elapsedMs = GetTickCount64() - startMs;
+    if (elapsedMs >= kSlowModInitThresholdMs) {
+        LOG(L"Mod %s initialization took %llu ms (exceeded %llu ms threshold)",
+            m_modName.c_str(), elapsedMs, kSlowModInitThresholdMs);
+    } else {
+        VERBOSE(L"Mod %s initialization completed in %llu ms (ok=%d)",
+                m_modName.c_str(), elapsedMs, m_initialized ? 1 : 0);
     }
 
     SetTask(nullptr);
@@ -1571,7 +1740,12 @@ void LoadedMod::AfterInit() {
     auto pWH_ModAfterInit = reinterpret_cast<WH_MOD_AFTER_INIT_T>(
         GetProcAddress(m_modModule.get(), "_Z15Wh_ModAfterInitv"));
     if (pWH_ModAfterInit) {
-        pWH_ModAfterInit();
+        ModSehFault fault;
+        InvokeModVoidSafely(pWH_ModAfterInit, &fault);
+        if (fault.faulted) {
+            LogModSehFault(m_modName.c_str(), "Wh_ModAfterInit",
+                           m_modModule.get(), fault);
+        }
     }
 }
 
@@ -1584,7 +1758,12 @@ void LoadedMod::BeforeUninit() {
     auto pWH_ModBeforeUninit = reinterpret_cast<WH_MOD_BEFORE_UNINIT_T>(
         GetProcAddress(m_modModule.get(), "_Z18Wh_ModBeforeUninitv"));
     if (pWH_ModBeforeUninit) {
-        pWH_ModBeforeUninit();
+        ModSehFault fault;
+        InvokeModVoidSafely(pWH_ModBeforeUninit, &fault);
+        if (fault.faulted) {
+            LogModSehFault(m_modName.c_str(), "Wh_ModBeforeUninit",
+                           m_modModule.get(), fault);
+        }
     }
 
     // Waits for in-flight hook creations, then locks out new ones.
@@ -1596,8 +1775,8 @@ void LoadedMod::BeforeUninit() {
     MH_STATUS status =
         MH_QueueDisableHookEx(reinterpret_cast<ULONG_PTR>(this), MH_ALL_HOOKS);
     if (status != MH_OK) {
-        LOG(L"Mod %s error: MH_QueueDisableHookEx returned %d",
-            m_modName.c_str(), status);
+        LOG(L"Mod %s error: MH_QueueDisableHookEx returned %s (%d)",
+            m_modName.c_str(), MinHookStatusToWString(status), status);
     }
 #elif WH_HOOKING_ENGINE == WH_HOOKING_ENGINE_NONE
 // For testing without a hooking engine.
@@ -1613,7 +1792,12 @@ void LoadedMod::Uninitialize() {
     auto pWH_ModUninit = reinterpret_cast<WH_MOD_UNINIT_T>(
         GetProcAddress(m_modModule.get(), "_Z12Wh_ModUninitv"));
     if (pWH_ModUninit) {
-        pWH_ModUninit();
+        ModSehFault fault;
+        InvokeModVoidSafely(pWH_ModUninit, &fault);
+        if (fault.faulted) {
+            LogModSehFault(m_modName.c_str(), "Wh_ModUninit", m_modModule.get(),
+                           fault);
+        }
     }
 }
 
@@ -1636,7 +1820,14 @@ bool LoadedMod::SettingsChanged(bool* reload) {
             GetProcAddress(m_modModule.get(), "_Z21Wh_ModSettingsChangedPi"));
     if (pWH_ModSettingsChangedEx) {
         BOOL bReload = FALSE;
-        bool result = pWH_ModSettingsChangedEx(&bReload);
+        ModSehFault fault;
+        bool result = InvokeModSettingsChangedExSafely(pWH_ModSettingsChangedEx,
+                                                       &bReload, &fault);
+        if (fault.faulted) {
+            LogModSehFault(m_modName.c_str(), "Wh_ModSettingsChanged(int*)",
+                           m_modModule.get(), fault);
+            return false;
+        }
         *reload = bReload;
         return result;
     }
@@ -1645,7 +1836,13 @@ bool LoadedMod::SettingsChanged(bool* reload) {
     auto pWH_ModSettingsChanged = reinterpret_cast<WH_MOD_SETTINGS_CHANGED_T>(
         GetProcAddress(m_modModule.get(), "_Z21Wh_ModSettingsChangedv"));
     if (pWH_ModSettingsChanged) {
-        pWH_ModSettingsChanged();
+        ModSehFault fault;
+        InvokeModVoidSafely(pWH_ModSettingsChanged, &fault);
+        if (fault.faulted) {
+            LogModSehFault(m_modName.c_str(), "Wh_ModSettingsChanged()",
+                           m_modModule.get(), fault);
+            return false;
+        }
         return true;
     }
 
@@ -2033,16 +2230,24 @@ BOOL LoadedMod::SetFunctionHook(void* targetFunction,
         MH_CreateHookEx(reinterpret_cast<ULONG_PTR>(this), targetFunction,
                         hookFunction, originalFunction);
     if (status != MH_OK) {
-        LOG(L"Mod %s error: MH_CreateHookEx returned %d", m_modName.c_str(),
-            status);
+        auto targetDesc = DescribeAddressModule(targetFunction);
+        LOG(L"Mod %s error: MH_CreateHookEx failed for %p [%s] with %s (%d)",
+            m_modName.c_str(), targetFunction, targetDesc.c_str(),
+            MinHookStatusToWString(status), status);
         return FALSE;
     }
 
     status =
         MH_QueueEnableHookEx(reinterpret_cast<ULONG_PTR>(this), targetFunction);
     if (status != MH_OK) {
-        LOG(L"Mod %s error: MH_QueueEnableHookEx returned %d",
-            m_modName.c_str(), status);
+        auto targetDesc = DescribeAddressModule(targetFunction);
+        LOG(L"Mod %s error: MH_QueueEnableHookEx failed for %p [%s] with %s (%d); rolling back hook",
+            m_modName.c_str(), targetFunction, targetDesc.c_str(),
+            MinHookStatusToWString(status), status);
+        MH_RemoveHookEx(reinterpret_cast<ULONG_PTR>(this), targetFunction);
+        if (originalFunction) {
+            *originalFunction = nullptr;
+        }
         return FALSE;
     }
 
@@ -2079,8 +2284,10 @@ BOOL LoadedMod::RemoveFunctionHook(void* targetFunction) {
     MH_STATUS status = MH_QueueDisableHookEx(reinterpret_cast<ULONG_PTR>(this),
                                              targetFunction);
     if (status != MH_OK) {
-        LOG(L"Mod %s error: MH_QueueDisableHookEx returned %d",
-            m_modName.c_str(), status);
+        auto targetDesc = DescribeAddressModule(targetFunction);
+        LOG(L"Mod %s error: MH_QueueDisableHookEx failed for %p [%s] with %s (%d)",
+            m_modName.c_str(), targetFunction, targetDesc.c_str(),
+            MinHookStatusToWString(status), status);
         return FALSE;
     }
 
@@ -2121,15 +2328,16 @@ BOOL LoadedMod::ApplyHookOperations() {
 
     MH_STATUS status = MH_ApplyQueuedEx(reinterpret_cast<ULONG_PTR>(this));
     if (status != MH_OK) {
-        LOG(L"Mod %s error: MH_ApplyQueuedEx returned %d", m_modName.c_str(),
-            status);
+        LOG(L"Mod %s error: MH_ApplyQueuedEx returned %s (%d)",
+            m_modName.c_str(), MinHookStatusToWString(status), status);
     }
 
     MH_STATUS removeDisabledHooksStatus =
         MH_RemoveDisabledHooksEx(reinterpret_cast<ULONG_PTR>(this));
     if (removeDisabledHooksStatus != MH_OK) {
-        LOG(L"Mod %s error: MH_RemoveDisabledHooksEx returned %d",
-            m_modName.c_str(), removeDisabledHooksStatus);
+        LOG(L"Mod %s error: MH_RemoveDisabledHooksEx returned %s (%d)",
+            m_modName.c_str(), MinHookStatusToWString(removeDisabledHooksStatus),
+            removeDisabledHooksStatus);
     }
 
     return status == MH_OK;
