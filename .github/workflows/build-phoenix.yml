@@ -33,6 +33,12 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'src/windhawk-frontend/package-lock.json'
 
+      - name: Build shared IPC contract (@windhawk/webview-ipc-contract)
+        working-directory: src/windhawk-webview-ipc-contract
+        run: |
+          npm ci
+          npm run build
+
       - name: Install, verify, and build frontend (Tauri mode)
         working-directory: src/windhawk-frontend
         run: |
