@@ -26,6 +26,58 @@ body {
   font-size: 14px;
   line-height: 1.5715;
   background-color: var(--whui-background-color);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body[data-theme='dark'][data-preset='midnight'] {
+  background-image: radial-gradient(
+      900px circle at 15% -10%,
+      var(--whui-accent-soft),
+      transparent 55%
+    ),
+    radial-gradient(
+      700px circle at 85% 0%,
+      rgba(56, 189, 248, 0.06),
+      transparent 50%
+    );
+  background-attachment: fixed;
+}
+
+body[data-theme='dark'][data-preset='obsidian'][data-surface-effects='on'] {
+  background-image: radial-gradient(
+    1100px circle at 50% -18%,
+    var(--whui-accent-soft),
+    transparent 52%
+  );
+  background-attachment: fixed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  a {
+    transition: none !important;
+  }
+}
+
+/* Modern subtle scrollbar styling for browser/non-overlay environments. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
 }
 
 a {

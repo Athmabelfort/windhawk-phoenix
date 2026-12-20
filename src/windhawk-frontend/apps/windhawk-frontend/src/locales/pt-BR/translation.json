@@ -41,6 +41,9 @@
     "updateAvailable": "Atualização disponível",
     "installed": "Instalado",
     "details": "Detalhes",
+    "quickSettings": "Configurações do mod",
+    "addFavorite": "Adicionar aos favoritos",
+    "removeFavorite": "Remover dos favoritos",
     "downgrade": "Reverter",
     "install": "Instalar",
     "compile": "Compilar",
@@ -170,10 +173,24 @@
   },
   "home": {
     "browse": "Pesquisar Mods",
+    "summary": {
+      "activeOfTotal": "{{active}} ativos de {{total}}"
+    },
+    "quickFilters": {
+      "all": "Todos",
+      "active": "Ativos",
+      "disabled": "Desativados",
+      "favorites": "Favoritos",
+      "updates": "Atualizações",
+      "local": "Locais"
+    },
     "filter": {
       "enabled": "Mods ativados",
       "disabled": "Mods desativados",
       "updateAvailable": "Mods com atualização disponível",
+      "favorites": "Favoritos",
+      "local": "Editados localmente",
+      "pinFavorites": "Fixar favoritos no topo",
       "clearFilters": "Limpar filtros"
     },
     "installedMods": {
@@ -194,6 +211,14 @@
     }
   },
   "explore": {
+    "categories": {
+      "all": "Todos",
+      "explorer": "Barra de Tarefas & Explorer",
+      "startMenu": "Menu Iniciar",
+      "browsers": "Navegadores",
+      "global": "Todos os processos",
+      "favorites": "Favoritos"
+    },
     "search": {
       "popularAndTopRated": "Popular e Melhor Avaliado",
       "popular": "Popular",
@@ -219,6 +244,51 @@
       "contribute": "<0>Contribua com uma tradução</0>.",
       "credits": "Tradução para o Português Brasileiro por: <0>Cauaã Vinicius Moraes (C4UA)</0>.",
       "creditsLink": "mailto:cauaaviniciusmoraes@gmail.com"
+    },
+    "theme": {
+      "title": "Tema e aparência",
+      "description": "Personalize o esquema de cores, estilo visual, cor de destaque e efeitos de superfície.",
+      "dark": "Escuro",
+      "light": "Claro",
+      "system": "Sistema"
+    },
+    "appearance": {
+      "quickButton": "Aparência",
+      "modeLabel": "Modo de cor",
+      "presetLabel": "Estilo do tema",
+      "accentLabel": "Cor de destaque",
+      "reset": "Restaurar",
+      "subtleEffects": {
+        "title": "Superfícies sutis com vidro e profundidade",
+        "description": "Cards levemente translúcidos e brilho ambiente discreto."
+      },
+      "presets": {
+        "obsidian": {
+          "title": "Obsidian Minimal",
+          "description": "Escuro moderno refinado com elevação suave e contraste equilibrado."
+        },
+        "midnight": {
+          "title": "Midnight Glass",
+          "description": "Tons profundos com cards translúcidos sutis e profundidade fria."
+        },
+        "classicDark": {
+          "title": "Classic Dark",
+          "description": "O visual escuro clássico neutro do Windhawk estilo VS Code."
+        },
+        "slateLight": {
+          "title": "Slate Light",
+          "description": "Superfícies claras limpas com elevação discreta nos cards."
+        }
+      },
+      "accents": {
+        "indigo": "Índigo",
+        "blue": "Azul Celeste",
+        "cyan": "Ciano",
+        "emerald": "Esmeralda",
+        "violet": "Violeta",
+        "amber": "Âmbar",
+        "rose": "Rosa"
+      }
     },
     "updates": {
       "title": "Verificar atualizações",
@@ -278,7 +348,7 @@
     }
   },
   "about": {
-    "title": "Windhawk v{{version}}",
+    "title": "Windhawk Phoenix v{{version}}",
     "beta": "beta",
     "subtitle": "O suíte de personalização para programas do Windows",
     "credit": "Por: <0>{{author}}</0>",
@@ -287,7 +357,7 @@
       "subtitle": "Atualize o Windhawk para obter novos recursos e correções de bugs",
       "changelogButton": "Histórico de alterações",
       "modal": {
-        "title": "Atualizando Windhawk",
+        "title": "Atualizando Windhawk Phoenix",
         "downloading": "Baixando atualização...",
         "installing": "Instalando atualização...",
         "installingNote": "Windhawk vai reiniciar automaticamente quando a atualização estiver completa.",
@@ -295,7 +365,7 @@
       }
     },
     "changelog": {
-      "title": "Novidades no Windhawk"
+      "title": "Novidades no Windhawk Phoenix"
     },
     "links": {
       "title": "Links",

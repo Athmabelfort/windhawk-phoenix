@@ -53,6 +53,9 @@
     "updateAvailable": "Update available",
     "installed": "Installed",
     "details": "Details",
+    "quickSettings": "Mod settings",
+    "addFavorite": "Add to favorites",
+    "removeFavorite": "Remove from favorites",
     "downgrade": "Downgrade",
     "install": "Install",
     "compile": "Compile",
@@ -436,10 +439,24 @@
   },
   "home": {
     "browse": "Browse for mods",
+    "summary": {
+      "activeOfTotal": "{{active}} active of {{total}}"
+    },
+    "quickFilters": {
+      "all": "All",
+      "active": "Active",
+      "disabled": "Disabled",
+      "favorites": "Favorites",
+      "updates": "Updates",
+      "local": "Local"
+    },
     "filter": {
       "enabled": "Enabled mods",
       "disabled": "Disabled mods",
       "updateAvailable": "Mods with update available",
+      "favorites": "Favorites",
+      "local": "Edited locally",
+      "pinFavorites": "Pin favorites to top",
       "clearFilters": "Clear filters"
     },
     "installedMods": {
@@ -460,6 +477,14 @@
     }
   },
   "explore": {
+    "categories": {
+      "all": "All",
+      "explorer": "Taskbar & Explorer",
+      "startMenu": "Start Menu",
+      "browsers": "Browsers",
+      "global": "All processes",
+      "favorites": "Favorites"
+    },
     "search": {
       "popularAndTopRated": "Popular and top rated",
       "trending": "Trending",
@@ -494,11 +519,49 @@
       "creditsLink": "mailto:john.smith@example.com"
     },
     "theme": {
-      "title": "Theme",
-      "description": "Choose a light or dark color scheme, or follow the system setting.",
+      "title": "Theme & appearance",
+      "description": "Customize the color scheme, visual preset, accent color, and surface effects.",
       "dark": "Dark",
       "light": "Light",
       "system": "System"
+    },
+    "appearance": {
+      "quickButton": "Appearance",
+      "modeLabel": "Color mode",
+      "presetLabel": "Theme style",
+      "accentLabel": "Accent color",
+      "reset": "Reset",
+      "subtleEffects": {
+        "title": "Subtle glass & glow surfaces",
+        "description": "Soft translucent cards and ambient depth."
+      },
+      "presets": {
+        "obsidian": {
+          "title": "Obsidian Minimal",
+          "description": "Refined modern dark with soft elevation and calm contrast."
+        },
+        "midnight": {
+          "title": "Midnight Glass",
+          "description": "Deep slate tones with subtle translucent cards and cool depth."
+        },
+        "classicDark": {
+          "title": "Classic Dark",
+          "description": "The traditional neutral VS Code-inspired Windhawk dark look."
+        },
+        "slateLight": {
+          "title": "Slate Light",
+          "description": "Crisp, clean daylight surfaces with subtle card elevation."
+        }
+      },
+      "accents": {
+        "indigo": "Indigo",
+        "blue": "Sky Blue",
+        "cyan": "Cyan",
+        "emerald": "Emerald",
+        "violet": "Violet",
+        "amber": "Amber",
+        "rose": "Rose"
+      }
     },
     "updates": {
       "title": "Check for updates",
@@ -656,7 +719,7 @@
     }
   },
   "about": {
-    "title": "Windhawk v{{version}}",
+    "title": "Windhawk Phoenix v{{version}}",
     "beta": "beta",
     "subtitle": "The customization marketplace for Windows and programs",
     "credit": "By <0>{{author}}</0>",
@@ -665,7 +728,7 @@
       "subtitle": "Consider updating Windhawk to get the latest features and bug fixes",
       "changelogButton": "Changelog",
       "modal": {
-        "title": "Updating Windhawk",
+        "title": "Updating Windhawk Phoenix",
         "downloading": "Downloading update...",
         "installing": "Installing update...",
         "installingNote": "Windhawk will restart automatically when the installation is complete.",
@@ -673,7 +736,7 @@
       }
     },
     "changelog": {
-      "title": "What's new in Windhawk"
+      "title": "What's new in Windhawk Phoenix"
     },
     "links": {
       "title": "Links",

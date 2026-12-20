@@ -34,14 +34,22 @@ function cssColorToHex(color: string): string | null {
 // color; if it can't be read as an opaque color, fall back to the theme's base
 // (these mirror --whui-background-color in antdTheme.ts).
 export function applyMonacoAppTheme(themeKind: ResolvedTheme) {
+  const computed = getComputedStyle(document.body);
   const background =
-    cssColorToHex(getComputedStyle(document.body).backgroundColor) ??
-    (themeKind === 'light' ? '#f5f5f5' : '#1e1e1e');
+    cssColorToHex(computed.backgroundColor) ??
+    (themeKind === 'light' ? '#f4f6f9' : '#0f1115');
+  const accent =
+    computed.getPropertyValue('--whui-primary').trim() ||
+    (themeKind === 'light' ? '#4f46e5' : '#6366f1');
   monaco.editor.defineTheme(MONACO_APP_THEME, {
     base: themeKind === 'light' ? 'vs' : 'vs-dark',
     inherit: true,
     rules: [],
-    colors: { 'editor.background': background },
+    colors: {
+      'editor.background': background,
+      'editorCursor.foreground': accent,
+      'editor.selectionHighlightBorder': accent,
+    },
   });
   monaco.editor.setTheme(MONACO_APP_THEME);
 }

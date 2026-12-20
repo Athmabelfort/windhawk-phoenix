@@ -12,7 +12,25 @@ import React, {
 // before React mounts, and the barrel would pull the rest of utils in with it.
 import { readStoredValue, writeStoredValue } from '@app/utils/storage';
 import type { AppTheme } from '@windhawk/webview-ipc-contract';
-import { ANTD_MODAL_CONFIG, antdTheme, installThemeVariables } from './antdTheme';
+import {
+  ANTD_MODAL_CONFIG,
+  antdTheme,
+  DEFAULT_APPEARANCE_CONFIG,
+  installThemeVariables,
+  type ThemeAppearanceConfig,
+} from './antdTheme';
+import { syncNativeWindowAppearance } from './tauriApi';
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_DARK_PRESET,
+  isDarkThemePresetId,
+  normalizeHexColor,
+  resolveActivePreset,
+  THEME_PRESETS,
+  type DarkThemePresetId,
+  type ThemePreset,
+  type ThemePresetId,
+} from './themePresets';
 
 // AppTheme (the theme setting: an explicit choice, or 'auto' to follow the host's
 // light/dark preference - the VSCode theme in the webview, the OS elsewhere) is part of
@@ -24,6 +42,9 @@ export type { AppTheme };
 export type ResolvedTheme = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'windhawk-theme';
+const DARK_PRESET_STORAGE_KEY = 'windhawk-theme-dark-preset';
+const ACCENT_STORAGE_KEY = 'windhawk-accent-color';
+const SUBTLE_EFFECTS_STORAGE_KEY = 'windhawk-subtle-effects';
 
 declare const WEBPACK_IS_TAURI: boolean;
 declare const WEBPACK_IS_VSCODE: boolean;
@@ -52,12 +73,6 @@ function mediaPrefersDark(): boolean {
   );
 }
 
-// Whether the host currently prefers a dark color scheme, the value 'auto' resolves
-// against. In the VSCode webview the host theme is exposed as a class on <body>
-// (vscode-dark / vscode-light, plus the high-contrast variants), so read that; if VSCode
-// has not applied it yet, fall back to the media query. In the Tauri shell the webview's
-// prefers-color-scheme follows the OS (the native side sets the WebView2 color scheme to
-// auto), and the website runs in a normal browser, so both use the media query.
 function hostPrefersDark(): boolean {
   if (WEBPACK_IS_VSCODE) {
     const classes = document.body.classList;
@@ -77,10 +92,6 @@ function hostPrefersDark(): boolean {
   return mediaPrefersDark();
 }
 
-// Subscribe to host light/dark preference changes while a setting of 'auto' is in effect,
-// returning an unsubscribe callback. In VSCode the preference changes via the <body> theme
-// class (VSCode rewrites it when the user switches themes), so observe that; elsewhere it
-// changes via the prefers-color-scheme media query.
 function subscribeToHostThemeChanges(onChange: () => void): () => void {
   if (WEBPACK_IS_VSCODE) {
     const observer = new MutationObserver(onChange);
@@ -95,8 +106,6 @@ function subscribeToHostThemeChanges(onChange: () => void): () => void {
   return () => mediaQuery.removeEventListener('change', onChange);
 }
 
-// Resolve a setting to the concrete theme to render: 'auto' follows the host, the rest map
-// to themselves.
 export function resolveTheme(theme: AppTheme): ResolvedTheme {
   if (theme === 'auto') {
     return hostPrefersDark() ? 'dark' : 'light';
@@ -104,11 +113,6 @@ export function resolveTheme(theme: AppTheme): ResolvedTheme {
   return theme;
 }
 
-// The theme to apply before the first render. In Tauri it comes from the global the
-// native shell injects (already resolved from the registry-backed setting; the
-// authoritative setting still arrives over IPC and the provider is controlled by it, so
-// this is only the first-paint hint). Everywhere else it is the localStorage-persisted
-// choice.
 export function readStoredTheme(): AppTheme {
   if (WEBPACK_IS_TAURI) {
     const injected = window.__WH_INITIAL_THEME__;
@@ -118,51 +122,80 @@ export function readStoredTheme(): AppTheme {
   return isAppTheme(stored) ? stored : DEFAULT_THEME;
 }
 
-// Reflect the active theme on `<body data-theme>`, which is what the --whui-*
-// variables and the styles built on them resolve their light/dark values
-// against. Kept as a plain side effect so it can run before React mounts, which
-// paints the page in its theme before antd's styles, rendered with the app,
-// arrive.
-export function applyThemeToDocument(theme: AppTheme) {
-  installThemeVariables();
+export function readStoredAppearance(): ThemeAppearanceConfig {
+  const storedPreset = readStoredValue(DARK_PRESET_STORAGE_KEY);
+  const darkPreset: DarkThemePresetId = isDarkThemePresetId(storedPreset)
+    ? storedPreset
+    : DEFAULT_DARK_PRESET;
+
+  const storedAccent = readStoredValue(ACCENT_STORAGE_KEY);
+  const accentColor = normalizeHexColor(storedAccent, DEFAULT_ACCENT_COLOR);
+
+  const storedEffects = readStoredValue(SUBTLE_EFFECTS_STORAGE_KEY);
+  const subtleEffects =
+    storedEffects === null ? DEFAULT_APPEARANCE_CONFIG.subtleEffects : storedEffects !== 'false';
+
+  return { darkPreset, accentColor, subtleEffects };
+}
+
+export function applyThemeToDocument(
+  theme: AppTheme,
+  appearance: ThemeAppearanceConfig = readStoredAppearance()
+) {
+  installThemeVariables(appearance);
   const resolved = resolveTheme(theme);
-  // Skip the DOM write when the resolved theme is already applied. In the VSCode
-  // webview `apply` is driven by a MutationObserver on the <body> class, which VSCode
-  // rewrites for many reasons that don't change the resolved theme.
-  if (document.body.dataset['theme'] === resolved) {
-    return;
+  const activePreset = resolveActivePreset(resolved, appearance.darkPreset);
+
+  if (document.body.dataset['theme'] !== resolved) {
+    document.body.dataset['theme'] = resolved;
   }
-  document.body.dataset['theme'] = resolved;
+  if (document.body.dataset['preset'] !== activePreset.id) {
+    document.body.dataset['preset'] = activePreset.id;
+  }
+  const effectsValue = appearance.subtleEffects ? 'on' : 'off';
+  if (document.body.dataset['surfaceEffects'] !== effectsValue) {
+    document.body.dataset['surfaceEffects'] = effectsValue;
+  }
 }
 
 type ThemeContextValue = {
-  // The setting (may be 'auto'); use this for the theme picker.
+  // The setting (may be 'auto'); use this for the theme mode picker.
   theme: AppTheme;
-  // The concrete theme in effect (never 'auto'); use this to render theme-dependent
-  // colors (e.g. Monaco). It tracks the host preference live while `theme` is 'auto'.
+  // The concrete theme in effect (never 'auto').
   resolvedTheme: ResolvedTheme;
   setTheme: (theme: AppTheme) => void;
+  // Customizable visual appearance layer (presets, accent color, surface effects).
+  darkPreset: DarkThemePresetId;
+  activePreset: ThemePreset;
+  accentColor: string;
+  subtleEffects: boolean;
+  setPreset: (presetId: ThemePresetId) => void;
+  setDarkPreset: (presetId: DarkThemePresetId) => void;
+  setAccentColor: (hex: string) => void;
+  setSubtleEffects: (enabled: boolean) => void;
+  resetAppearance: () => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: DEFAULT_THEME,
   resolvedTheme: 'dark',
   setTheme: () => undefined,
+  darkPreset: DEFAULT_DARK_PRESET,
+  activePreset: THEME_PRESETS[DEFAULT_DARK_PRESET],
+  accentColor: DEFAULT_ACCENT_COLOR,
+  subtleEffects: true,
+  setPreset: () => undefined,
+  setDarkPreset: () => undefined,
+  setAccentColor: () => undefined,
+  setSubtleEffects: () => undefined,
+  resetAppearance: () => undefined,
 });
 
 type ThemeProviderProps = React.PropsWithChildren<{
-  // Tauri: the backend-owned theme (from appUISettings) and the callback that persists a
-  // change to the registry via updateAppSettings. When onPersistTheme is set the provider
-  // is CONTROLLED by backendTheme and never touches localStorage - a change is written to
-  // the registry, echoed back over setNewAppSettings as a new backendTheme, and applied
-  // from there (the same round-trip the language setting uses). When absent (VSCode,
-  // website) the theme is localStorage-backed and applied optimistically.
   backendTheme?: AppTheme;
   onPersistTheme?: (theme: AppTheme) => void;
 }>;
 
-// Resolves the theme setting, applies it to the document, and draws the antd
-// components below it in that theme.
 export function ThemeProvider({
   backendTheme,
   onPersistTheme,
@@ -172,15 +205,22 @@ export function ThemeProvider({
   const [localTheme, setLocalTheme] = useState<AppTheme>(readStoredTheme);
   const theme = controlled ? backendTheme ?? DEFAULT_THEME : localTheme;
 
+  const [appearance, setAppearance] = useState<ThemeAppearanceConfig>(
+    readStoredAppearance
+  );
+
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveTheme(theme)
   );
 
-  // Apply the resolved theme whenever the setting changes, and - while it is 'auto' -
-  // whenever the host light/dark preference changes, so the app follows the host live.
+  const activePreset = useMemo(
+    () => resolveActivePreset(resolvedTheme, appearance.darkPreset),
+    [resolvedTheme, appearance.darkPreset]
+  );
+
   useEffect(() => {
     const apply = () => {
-      applyThemeToDocument(theme);
+      applyThemeToDocument(theme, appearance);
       setResolvedTheme(resolveTheme(theme));
     };
     apply();
@@ -188,34 +228,118 @@ export function ThemeProvider({
       return;
     }
     return subscribeToHostThemeChanges(apply);
-  }, [theme]);
+  }, [theme, appearance]);
+
+  // Keep the native Tauri window frame (DWM) in sync with custom dark/light presets.
+  useEffect(() => {
+    if (!WEBPACK_IS_TAURI) {
+      return;
+    }
+    syncNativeWindowAppearance({
+      background: activePreset.surface.pageBg,
+      frameActive: activePreset.surface.frameActive,
+      frameInactive: activePreset.surface.frameInactive,
+      dark: resolvedTheme === 'dark',
+    });
+  }, [activePreset, resolvedTheme]);
 
   const setTheme = useCallback(
     (next: AppTheme) => {
       if (onPersistTheme) {
-        // Controlled: persist to the registry; the DOM apply follows when the backend
-        // echoes the new setting back (backendTheme -> the effect above).
         onPersistTheme(next);
         return;
       }
       writeStoredValue(THEME_STORAGE_KEY, next);
-      // Apply to the DOM synchronously so consumers that read the resolved
-      // background on the same tick (e.g. the Monaco theme) see the new state.
-      applyThemeToDocument(next);
+      applyThemeToDocument(next, appearance);
       setResolvedTheme(resolveTheme(next));
       setLocalTheme(next);
     },
-    [onPersistTheme]
+    [onPersistTheme, appearance]
   );
 
-  const value = useMemo(
-    () => ({ theme, resolvedTheme, setTheme }),
-    [theme, resolvedTheme, setTheme]
+  const setDarkPreset = useCallback((presetId: DarkThemePresetId) => {
+    writeStoredValue(DARK_PRESET_STORAGE_KEY, presetId);
+    setAppearance((prev) => ({ ...prev, darkPreset: presetId }));
+  }, []);
+
+  const setPreset = useCallback(
+    (presetId: ThemePresetId) => {
+      const targetPreset = THEME_PRESETS[presetId];
+      if (!targetPreset) {
+        return;
+      }
+      if (targetPreset.kind === 'dark') {
+        writeStoredValue(DARK_PRESET_STORAGE_KEY, presetId);
+        setAppearance((prev) => ({
+          ...prev,
+          darkPreset: presetId as DarkThemePresetId,
+        }));
+        setTheme('dark');
+      } else {
+        setTheme('light');
+      }
+    },
+    [setTheme]
+  );
+
+  const setAccentColor = useCallback((hex: string) => {
+    const normalized = normalizeHexColor(hex);
+    writeStoredValue(ACCENT_STORAGE_KEY, normalized);
+    setAppearance((prev) => ({ ...prev, accentColor: normalized }));
+  }, []);
+
+  const setSubtleEffects = useCallback((enabled: boolean) => {
+    writeStoredValue(SUBTLE_EFFECTS_STORAGE_KEY, enabled ? 'true' : 'false');
+    setAppearance((prev) => ({ ...prev, subtleEffects: enabled }));
+  }, []);
+
+  const resetAppearance = useCallback(() => {
+    writeStoredValue(DARK_PRESET_STORAGE_KEY, DEFAULT_DARK_PRESET);
+    writeStoredValue(ACCENT_STORAGE_KEY, DEFAULT_ACCENT_COLOR);
+    writeStoredValue(SUBTLE_EFFECTS_STORAGE_KEY, 'true');
+    setAppearance(DEFAULT_APPEARANCE_CONFIG);
+    setTheme(DEFAULT_THEME);
+  }, [setTheme]);
+
+  const antdConfig = useMemo(
+    () => antdTheme(resolvedTheme, appearance),
+    [resolvedTheme, appearance]
+  );
+
+  const value = useMemo<ThemeContextValue>(
+    () => ({
+      theme,
+      resolvedTheme,
+      setTheme,
+      darkPreset: appearance.darkPreset,
+      activePreset,
+      accentColor: appearance.accentColor,
+      subtleEffects: appearance.subtleEffects,
+      setPreset,
+      setDarkPreset,
+      setAccentColor,
+      setSubtleEffects,
+      resetAppearance,
+    }),
+    [
+      theme,
+      resolvedTheme,
+      setTheme,
+      appearance.darkPreset,
+      activePreset,
+      appearance.accentColor,
+      appearance.subtleEffects,
+      setPreset,
+      setDarkPreset,
+      setAccentColor,
+      setSubtleEffects,
+      resetAppearance,
+    ]
   );
 
   return (
     <ThemeContext.Provider value={value}>
-      <ConfigProvider theme={antdTheme(resolvedTheme)} modal={ANTD_MODAL_CONFIG}>
+      <ConfigProvider theme={antdConfig} modal={ANTD_MODAL_CONFIG}>
         {children}
       </ConfigProvider>
     </ThemeContext.Provider>
