@@ -7,6 +7,7 @@ import usePopupDismissOnScroll from './usePopupDismissOnScroll';
 import { ModsBrowserOnline } from './mods-browser';
 /// #if APP
 import { About } from './about';
+import { CommandPalette } from './CommandPalette';
 import { ModPreview, ModsBrowserLocal } from './mods-browser';
 import SafeModeIndicator from './SafeModeIndicator';
 import { Settings } from './settings';
@@ -137,6 +138,7 @@ function LayoutApp() {
       <SafeModeIndicator />
       <AppHeader />
       <Outlet />
+      <CommandPalette />
       {/* An overlay raised (via the devToolsInstall seam) when a launch entry point
           replies that the development tools are not installed. */}
       <InstallDevToolsModal />

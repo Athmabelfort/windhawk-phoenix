@@ -5,6 +5,7 @@ import {
   faInfo,
   faLanguage,
   faList,
+  faSearch,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -15,7 +16,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import styled, { css } from 'styled-components';
 import { AppearancePopoverButton } from './AppearanceControls';
 import logo from './assets/logo-white.svg';
-/// #if !APP
+/// #if APP
+import { openCommandPalette } from './CommandPalette';
+/// #else
 import { appLanguages } from '@app/constants/languages';
 import { setLanguage } from '@app/i18n';
 import { writeStoredValue } from '@app/utils';
@@ -36,7 +39,7 @@ const Header = styled.header`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  padding: 12px 20px;
+  padding: var(--whui-header-padding-y, 12px) 20px;
   column-gap: 16px;
   row-gap: 8px;
   margin: 0 auto;
@@ -172,6 +175,38 @@ const HeaderLogoButton = styled.button`
   }
 `;
 
+const CommandTriggerButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--whui-border);
+  background: var(--whui-chip-bg);
+  color: var(--whui-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease;
+
+  &:hover {
+    color: var(--whui-text);
+    border-color: var(--whui-border-hover);
+    background: var(--whui-hover-bg);
+  }
+
+  kbd {
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--whui-border-strong);
+    background: var(--whui-card-background-color);
+    font-size: 10px;
+    font-family: monospace;
+    color: var(--whui-text-muted);
+  }
+`;
+
 const LogoTextHidden = styled.span`
   visibility: hidden;
 `;
@@ -285,6 +320,19 @@ function AppHeaderHosted() {
               );
             })}
           </HeaderButtonsWrapper>
+          <CommandTriggerButton
+            type="button"
+            data-testid="header-command-palette-button"
+            aria-label={
+              t('commandPalette.triggerLabel', {
+                defaultValue: 'Command Palette (Ctrl+K)',
+              }) as string
+            }
+            onClick={openCommandPalette}
+          >
+            <FontAwesomeIcon icon={faSearch} />
+            <kbd>Ctrl+K</kbd>
+          </CommandTriggerButton>
           <AppearancePopoverButton />
         </HeaderRight>
       </Header>

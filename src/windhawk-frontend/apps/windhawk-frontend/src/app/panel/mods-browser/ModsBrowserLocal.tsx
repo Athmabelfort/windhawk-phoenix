@@ -59,6 +59,8 @@ import { ModUpdateWizard, UpdatesAvailableBar } from './update-wizard';
 import { useCancelModOperation } from './useCancelModOperation';
 import { useInstalledMods } from './useInstalledMods';
 import { useModFavorites } from './useModFavorites';
+import { ModHealthDrawer } from './ModHealthDrawer';
+import { ModProfilesBar } from './ModProfilesBar';
 import { useSearchAutoFocus } from './useSearchAutoFocus';
 import {
   QuickFilterChips,
@@ -114,13 +116,20 @@ const ModsContainer = styled.div<{ $extraBottomPadding?: boolean }>`
   `}
 `;
 
+const HeaderActionsGroup = styled.div`
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
 const ModsGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
     calc(min(400px - 20px * 4 / 3, 100%))
   );
-  gap: 20px;
+  gap: var(--whui-grid-gap, 20px);
   justify-content: center;
 `;
 
@@ -1118,16 +1127,27 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
               <SectionIcon icon={faHdd} /> {t('home.installedMods.title')}
             </h2>
             {!noInstalledMods && (
-              <StatusSummaryPill data-testid="installed-mods-summary">
-                <StatusDot $active={activeInstalledCount > 0} />
-                <span>
-                  {t('home.summary.activeOfTotal', {
-                    active: activeInstalledCount,
-                    total: totalInstalledCount,
-                    defaultValue: `${activeInstalledCount} active of ${totalInstalledCount}`,
-                  })}
-                </span>
-              </StatusSummaryPill>
+              <HeaderActionsGroup>
+                <ModProfilesBar
+                  installedMods={installedMods}
+                  enableMod={enableMod}
+                  activeCount={activeInstalledCount}
+                />
+                <ModHealthDrawer
+                  installedMods={installedMods}
+                  enableMod={enableMod}
+                />
+                <StatusSummaryPill data-testid="installed-mods-summary">
+                  <StatusDot $active={activeInstalledCount > 0} />
+                  <span>
+                    {t('home.summary.activeOfTotal', {
+                      active: activeInstalledCount,
+                      total: totalInstalledCount,
+                      defaultValue: `${activeInstalledCount} active of ${totalInstalledCount}`,
+                    })}
+                  </span>
+                </StatusSummaryPill>
+              </HeaderActionsGroup>
             )}
           </SectionHeader>
           <UpdatesAvailableBar
