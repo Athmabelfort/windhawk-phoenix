@@ -67,10 +67,12 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src/windhawk-core
+          save-always: true
 
       - name: Run Rust workspace tests
         working-directory: src/windhawk-core
         run: |
+          cargo build -p windhawk-core-ffi
           cargo test --workspace
 
       - name: Build Rust native binaries (windhawk-ui, windhawk-core, windhawk-cli)
