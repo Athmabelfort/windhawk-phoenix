@@ -1223,8 +1223,8 @@ mod tests {
         // to LOGO_ALPHA so it reads as a place-holder rather than as content. The
         // alpha is a tunable, so it is carried in rather than spelled out - what is
         // fixed is which color the mark takes in each theme.
-        assert_eq!(background_color(true), 0xff1e_1e1e);
-        assert_eq!(background_color(false), 0xfff5_f5f5);
+        assert_eq!(background_color(true), 0xff0f_1115);
+        assert_eq!(background_color(false), 0xfff4_f6f9);
         assert_eq!(logo_color(true), (LOGO_ALPHA << 24) | 0x00ff_ffff);
         assert_eq!(logo_color(false), LOGO_ALPHA << 24);
     }
