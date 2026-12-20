@@ -411,7 +411,7 @@ pub fn run() {
                     // elevated at all, so it would have become permanent furniture
                     // saying nothing; what it stood in for - writes will fail - is
                     // now said by the degraded-mode banner, and only when true.
-                    .title("Windhawk")
+                    .title("Windhawk Phoenix")
                     // Give the native window a stable Win32 class name so external
                     // tools (and our own native launcher/tray) can locate it via
                     // FindWindow, rather than tao's generic default ("Tauri Window").
@@ -778,6 +778,7 @@ pub fn run() {
             broker::wh_broker_retry,
             splash::wh_splash_ready,
             splash::wh_splash_presented,
+            theme::wh_set_window_appearance,
             extension::wh_extension_attach,
             extension::wh_extension_post
         ])

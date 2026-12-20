@@ -13,11 +13,12 @@
 //! OS-theme-change handlers also read), and [`NoopThemeControl`] backs the headless tests,
 //! which have no window.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use crate::shell::{self, ThemeSetting};
+use crate::shell::{self, CustomWindowAppearance, ThemeSetting};
 
 /// The main window's Tauri label, matching `WebviewWindowBuilder::new(app, "main", ...)`
 /// and the `get_webview_window("main")` lookups in `run`.
@@ -34,6 +35,9 @@ pub trait NativeThemeControl: Send + Sync {
     /// WebView2 surfaces, and injected tokens to match. Best effort - a missing window is
     /// a no-op.
     fn set_theme(&self, setting: &str);
+
+    /// Apply a custom visual preset's colors to the native window frame and background.
+    fn set_custom_appearance(&self, _appearance: CustomWindowAppearance) {}
 }
 
 fn encode(setting: ThemeSetting) -> u8 {
@@ -77,6 +81,7 @@ fn apply_resolved_theme(window: &WebviewWindow, setting: ThemeSetting) {
 pub struct AppThemeControl {
     app: AppHandle,
     setting: AtomicU8,
+    custom_appearance: Mutex<Option<CustomWindowAppearance>>,
 }
 
 impl AppThemeControl {
@@ -85,6 +90,7 @@ impl AppThemeControl {
         AppThemeControl {
             app,
             setting: AtomicU8::new(encode(setting)),
+            custom_appearance: Mutex::new(None),
         }
     }
 
@@ -93,12 +99,22 @@ impl AppThemeControl {
         decode(self.setting.load(Ordering::Relaxed))
     }
 
+    fn current_custom_appearance(&self) -> Option<CustomWindowAppearance> {
+        *self
+            .custom_appearance
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Re-push the frame colors for an activation change using the current (resolved)
-    /// theme. DWM keeps one set of frame colors regardless of activation, so this runs
-    /// on each transition ([`shell::track_activation`] reports them).
+    /// theme or active custom preset.
     pub fn apply_activation(&self, active: bool) {
         if let Some(window) = self.app.get_webview_window(MAIN_WINDOW_LABEL) {
-            shell::apply_frame_focus(&window, active, self.current_setting().resolved_dark());
+            if let Some(custom) = self.current_custom_appearance() {
+                shell::apply_custom_frame_focus(&window, custom, active);
+            } else {
+                shell::apply_frame_focus(&window, active, self.current_setting().resolved_dark());
+            }
         }
     }
 
@@ -139,6 +155,36 @@ impl NativeThemeControl for AppThemeControl {
                 apply_resolved_theme(&window, setting);
             }
         });
+    }
+    fn set_custom_appearance(&self, appearance: CustomWindowAppearance) {
+        *self
+            .custom_appearance
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(appearance);
+        let app = self.app.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                let active = shell::is_active(&window);
+                shell::apply_custom_appearance(&window, appearance, active);
+            }
+        });
+    }
+}
+
+/// Tauri command invoked by the front-end when the user switches visual presets
+/// so the native DWM titlebar, border, and window background stay synchronized.
+#[tauri::command]
+pub fn wh_set_window_appearance(
+    background: String,
+    frame_active: String,
+    frame_inactive: String,
+    dark: bool,
+    ctx: tauri::State<'_, crate::BridgeCtx>,
+) {
+    if let Some(appearance) =
+        CustomWindowAppearance::from_hex(&background, &frame_active, &frame_inactive, dark)
+    {
+        ctx.theme.set_custom_appearance(appearance);
     }
 }
 

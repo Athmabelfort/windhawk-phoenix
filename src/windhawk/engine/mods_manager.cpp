@@ -67,6 +67,8 @@ bool LaunchesToolModHosts() {
 }  // namespace
 
 ModsManager::ModsManager() {
+    ULONGLONG batchStartMs = GetTickCount64();
+
     StorageManager::GetInstance().EnumMods([this](PCWSTR modName) {
         try {
             ModConfigScope configScope;
@@ -83,12 +85,21 @@ ModsManager::ModsManager() {
         }
     });
 
+    size_t loadedCount = 0;
+    size_t failedCount = 0;
     for (auto& [name, mod] : m_mods) {
         try {
             mod.Load(/*loadedOnStartup=*/true);
+            loadedCount++;
         } catch (const std::exception& e) {
+            failedCount++;
             LOG(L"Mod (%s) loading failed: %S", name.c_str(), e.what());
         }
+    }
+
+    if (!m_mods.empty()) {
+        VERBOSE(L"Loaded %zu mod(s) (%zu failed) in %llu ms", loadedCount,
+                failedCount, GetTickCount64() - batchStartMs);
     }
 }
 
@@ -217,6 +228,7 @@ void ModsManager::BeforeUninit() {
 }
 
 void ModsManager::ReloadModsAndSettings() {
+    ULONGLONG reloadStartMs = GetTickCount64();
     std::unordered_set<std::wstring> modsToKeepLoaded;
     std::unordered_set<std::wstring> modsToKeepUnloaded;
     std::vector<std::pair<std::wstring, ModConfigScope>> modsToLoad;
@@ -359,6 +371,9 @@ void ModsManager::ReloadModsAndSettings() {
             }
         }
     }
+
+    VERBOSE(L"ReloadModsAndSettings completed (%zu loaded/reloaded) in %llu ms",
+            modsToLoad.size(), GetTickCount64() - reloadStartMs);
 
     if (!LaunchesToolModHosts()) {
         return;

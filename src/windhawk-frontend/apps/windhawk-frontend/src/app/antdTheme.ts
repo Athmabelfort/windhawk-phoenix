@@ -2,40 +2,82 @@ import { type ConfigProviderProps, theme, type ThemeConfig } from 'antd';
 import type { CSSProperties } from 'react';
 
 import type { ResolvedTheme } from './theme';
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_DARK_PRESET,
+  DEFAULT_UI_DENSITY,
+  normalizeHexColor,
+  resolveActivePreset,
+  shiftHexBrightness,
+  type DarkThemePresetId,
+  type ThemePreset,
+  type UiDensity,
+  withHexAlpha,
+} from './themePresets';
 
-// antd's theme for each of the app's themes, and the --whui-* variables the
-// app's own styles read. The variables that name an antd color are read off the
-// same tokens antd draws with, so the two cannot drift apart.
+// antd's theme for each of the app's themes and customizable presets, plus the
+// --whui-* variables the app's own styles read. The variables that name an antd
+// color are read off the same tokens antd draws with, so the two cannot drift
+// apart.
 
 const ALGORITHM = {
   dark: theme.darkAlgorithm,
   light: theme.defaultAlgorithm,
 };
 
-// Deeper than antd's description gray, which washes out on the white card.
-const LIGHT_TEXT_MUTED = 'rgba(0, 0, 0, 0.6)';
-
-// Deeper than antd's #fadb14, so the stars do not wash out on the white card.
+// Deeper than antd's #fadb14, so the stars do not wash out on a light card.
 const LIGHT_RATE_STAR = '#e6c200';
 
-// antd's light borderless-card shadow, cast in white. antd's own dark one is
-// the same glow at a fifth of the strength, which barely shows.
-const DARK_STUCK_SHADOW = [
-  '0 1px 2px 0 rgba(255, 255, 255, 0.05)',
-  '0 1px 6px -1px rgba(255, 255, 255, 0.03)',
-  '0 2px 4px 0 rgba(255, 255, 255, 0.03)',
-].join(', ');
+export interface ThemeAppearanceConfig {
+  darkPreset: DarkThemePresetId;
+  accentColor: string;
+  subtleEffects: boolean;
+  density: UiDensity;
+}
 
-function buildAntdTheme(resolved: ResolvedTheme): ThemeConfig {
+export const DEFAULT_APPEARANCE_CONFIG: ThemeAppearanceConfig = {
+  darkPreset: DEFAULT_DARK_PRESET,
+  accentColor: DEFAULT_ACCENT_COLOR,
+  subtleEffects: true,
+  density: DEFAULT_UI_DENSITY,
+};
+
+function buildAntdThemeForPreset(
+  resolved: ResolvedTheme,
+  preset: ThemePreset,
+  accentColor: string
+): ThemeConfig {
   const algorithm = ALGORITHM[resolved];
-  const base = theme.getDesignToken({ algorithm });
+  const colorPrimary = normalizeHexColor(accentColor, preset.defaultAccent);
+  const { surface } = preset;
+
+  const seedTokens = {
+    colorPrimary,
+    colorBgBase: surface.pageBg,
+    colorBgContainer: surface.cardBg,
+    colorBgElevated: surface.elevatedBg,
+    colorText: surface.text,
+    colorTextSecondary: surface.textSecondary,
+    colorTextTertiary: surface.textMuted,
+    colorBorder: surface.borderStrong,
+    colorBorderSecondary: surface.border,
+    borderRadius: 8,
+    borderRadiusLG: 12,
+    borderRadiusSM: 6,
+    fontFamily:
+      "'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', Roboto, 'Helvetica Neue', Arial, sans-serif",
+  };
+
+  const base = theme.getDesignToken({ algorithm, token: seedTokens });
 
   // The app's standard outlined button is a ghost one, on whichever surface
   // holds it. antd means ghost for a colored background, and draws it in the
   // container color, which on the app's surfaces is no color at all.
   const Button = {
     defaultGhostColor: base.colorText,
-    defaultGhostBorderColor: base.colorBorder,
+    defaultGhostBorderColor: surface.borderStrong,
+    borderRadius: 8,
+    borderRadiusSM: 6,
   };
 
   // antd draws a slider's track and handle in the primary's pale border tint
@@ -46,25 +88,53 @@ function buildAntdTheme(resolved: ResolvedTheme): ThemeConfig {
     trackHoverBg: base.colorPrimaryHover,
     handleColor: base.colorPrimary,
     dotActiveBorderColor: base.colorPrimary,
-    // The handle's ring while the slider is hovered, which antd reads off this
-    // global token rather than a slider one.
     colorPrimaryBorderHover: base.colorPrimaryHover,
   };
 
+  const Card = {
+    colorBgContainer: surface.cardBg,
+    colorBorderSecondary: surface.border,
+    borderRadiusLG: 12,
+    ...(resolved === 'light' && { colorTextDescription: surface.textMuted }),
+  };
+
+  const Input = {
+    colorBgContainer: resolved === 'dark' ? surface.cardBg : '#ffffff',
+    activeBorderColor: base.colorPrimary,
+    hoverBorderColor: surface.borderHover,
+    borderRadius: 8,
+  };
+
+  const Segmented = {
+    trackBg: resolved === 'dark' ? surface.chipBg : base.colorFillTertiary,
+    itemSelectedBg: resolved === 'dark' ? surface.floatBg : '#ffffff',
+    borderRadius: 8,
+    borderRadiusSM: 6,
+  };
+
   if (resolved === 'dark') {
-    // A tooltip, a popover and the menus and lists that drop down from a
-    // control are one floating surface: the tooltip's here, which stands out
-    // from the page and the card where antd's elevated surface nearly matches
-    // them.
-    const floating = { colorBgElevated: base.colorBgSpotlight };
+    const floating = { colorBgElevated: surface.elevatedBg };
     return {
       algorithm,
+      token: seedTokens,
       components: {
         Button,
         Slider,
-        Popover: { ...floating, colorText: base.colorTextLightSolid },
+        Card,
+        Input,
+        Segmented,
+        Popover: { ...floating, colorText: surface.text },
         Dropdown: floating,
         Select: floating,
+        Modal: {
+          contentBg: surface.elevatedBg,
+          headerBg: surface.elevatedBg,
+          footerBg: 'transparent',
+        },
+        Tooltip: {
+          colorBgSpotlight: surface.floatBg,
+          colorTextLightSolid: surface.text,
+        },
       },
     };
   }
@@ -72,43 +142,45 @@ function buildAntdTheme(resolved: ResolvedTheme): ThemeConfig {
   return {
     algorithm,
     token: {
-      // antd's secondary border (#f0f0f0) barely separates the app's stacked
-      // surfaces, so every light-theme border reads at the base weight.
-      colorBorderSecondary: base.colorBorder,
+      ...seedTokens,
+      colorBorderSecondary: surface.border,
     },
     components: {
       Button,
       Slider,
-      // One hover surface, the popover's here: white, with the on-surface text.
+      Card,
+      Input,
+      Segmented,
       Tooltip: {
-        colorBgSpotlight: base.colorBgElevated,
-        colorTextLightSolid: base.colorText,
+        colorBgSpotlight: surface.elevatedBg,
+        colorTextLightSolid: surface.text,
       },
-      // An empty star in antd's fill rather than its faintest one, which the
-      // white card all but swallows: it stands out as much as a dark theme's
-      // empty star does from its card.
       Rate: { starColor: LIGHT_RATE_STAR, starBg: base.colorFill },
-      // A warning tag in deeper golds than antd's, whose text is faint on its
-      // fill and whose fill the white card all but swallows: the text reads at
-      // body contrast, and the fill stands out as much as a dark theme's does.
       Tag: { colorWarning: base.gold9, colorWarningBg: base.gold3 },
-      // antd tracks a segmented control in the page color, which leaves one
-      // standing on the page with no track. A fill comes out the same on a card
-      // and still shows on the page.
-      Segmented: { trackBg: base.colorFillTertiary },
-      Card: { colorTextDescription: LIGHT_TEXT_MUTED },
-      Listy: { colorSplit: base.colorBorder },
+      Listy: { colorSplit: surface.border },
     },
   };
 }
 
-const ANTD_THEME: Record<ResolvedTheme, ThemeConfig> = {
-  dark: buildAntdTheme('dark'),
-  light: buildAntdTheme('light'),
-};
+const themeCache = new Map<string, ThemeConfig>();
 
-export function antdTheme(resolved: ResolvedTheme): ThemeConfig {
-  return ANTD_THEME[resolved];
+export function antdTheme(
+  resolved: ResolvedTheme,
+  appearance: ThemeAppearanceConfig = DEFAULT_APPEARANCE_CONFIG
+): ThemeConfig {
+  const preset = resolveActivePreset(resolved, appearance.darkPreset);
+  const accent = normalizeHexColor(appearance.accentColor, preset.defaultAccent);
+  const cacheKey = `${resolved}:${preset.id}:${accent}`;
+  const cached = themeCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const built = buildAntdThemeForPreset(resolved, preset, accent);
+  if (themeCache.size > 32) {
+    themeCache.clear();
+  }
+  themeCache.set(cacheKey, built);
+  return built;
 }
 
 // antd pads a dialog's container around its body, so a body the app scrolls or
@@ -134,75 +206,26 @@ export const MODAL_FOOTERLESS_STYLES: Record<'container' | 'body', CSSProperties
   },
 };
 
-function withAlpha(hexColor: string, alpha: number) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hexColor.slice(i, i + 2), 16));
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-// The app's own colors, which antd has no token for.
-const APP_COLORS: Record<ResolvedTheme, Record<string, string>> = {
-  dark: {
-    // The panel follows the webview's own theme, not a host editor color.
-    '--whui-background-color': '#1e1e1e',
-    '--whui-logo-color': '#ffffff',
-    '--whui-logo-color-hover': '#ffffff',
-    '--whui-text-muted': 'rgba(255, 255, 255, 0.45)',
-    '--whui-preformat': '#d7ba7d',
-    '--whui-link': '#388ed3',
-    '--whui-link-hover': '#4daafc',
-    // Reads as "pending" next to the primary blue of the non-default mark
-    // without competing with it.
-    '--whui-setting-unsaved': '#d89614',
-    '--whui-border-faint': 'rgba(255, 255, 255, 0.2)',
-    '--whui-divider': '#454545',
-    // Translucent, so a chip lifts off whichever surface holds it: the panel,
-    // the modal, and the lighter popover alike.
-    '--whui-chip-bg': 'rgba(255, 255, 255, 0.17)',
-    // Lighter than both the panel and the card, so a control floating above the
-    // form reads as raised over either.
-    '--whui-float-bg': '#2d2d2d',
-    '--whui-inline-code-bg': 'rgba(60, 60, 60, 0.4)',
-    '--whui-hover-bg': 'rgba(127, 127, 127, 0.22)',
-    '--whui-track-bg': 'rgba(23, 18, 18, 0.1)',
-    '--whui-skeleton-base': 'rgba(255, 255, 255, 0.08)',
-    '--whui-editor-fg': '#d4d4d4',
-    '--whui-diff-gutter-insert': '#082525',
-    '--whui-diff-gutter-delete': '#2b1523',
-    '--whui-diff-code-insert': '#082525',
-    '--whui-diff-code-delete': '#2b1523',
-    '--whui-diff-code-insert-edit': '#00462f',
-    '--whui-diff-code-delete-edit': '#4e2436',
-    '--whui-diff-omit': 'rgba(255, 255, 255, 0.04)',
-    // The shield an external mod is marked with: antd's bright yellow (the
-    // light palette's, which outshines the dark one's) around a dark mark.
-    '--whui-external-mod-icon': '#fadb14',
-    '--whui-external-mod-icon-edge': '#fadb14',
-    '--whui-external-mod-icon-mark': 'rgba(0, 0, 0, 0.88)',
-  },
-  light: {
-    // A shade below the white card, so the two layers read distinctly.
-    '--whui-background-color': '#f5f5f5',
-    '--whui-logo-color': '#000000d9',
-    '--whui-logo-color-hover': '#000000d9',
-    '--whui-text-muted': LIGHT_TEXT_MUTED,
+function diffPalette(resolved: ResolvedTheme): Record<string, string> {
+  if (resolved === 'dark') {
+    return {
+      '--whui-preformat': '#d7ba7d',
+      '--whui-setting-unsaved': '#e09f1f',
+      '--whui-diff-gutter-insert': '#0b2a24',
+      '--whui-diff-gutter-delete': '#2f1622',
+      '--whui-diff-code-insert': '#0b2a24',
+      '--whui-diff-code-delete': '#2f1622',
+      '--whui-diff-code-insert-edit': '#0d4c37',
+      '--whui-diff-code-delete-edit': '#552438',
+      '--whui-diff-omit': 'rgba(255, 255, 255, 0.04)',
+      '--whui-external-mod-icon': '#fadb14',
+      '--whui-external-mod-icon-edge': '#fadb14',
+      '--whui-external-mod-icon-mark': 'rgba(0, 0, 0, 0.88)',
+    };
+  }
+  return {
     '--whui-preformat': '#a31515',
-    '--whui-link': '#1677ff',
-    '--whui-link-hover': '#4096ff',
-    // antd's warning, deepened a shade so a 3px bar of it still reads against
-    // the white card.
     '--whui-setting-unsaved': '#d48806',
-    '--whui-border-faint': 'rgba(0, 0, 0, 0.12)',
-    '--whui-divider': '#e8e8e8',
-    '--whui-chip-bg': 'rgba(0, 0, 0, 0.06)',
-    // The card is already white, so what raises a floating control here is its
-    // border and the shadow under it rather than its fill.
-    '--whui-float-bg': '#ffffff',
-    '--whui-inline-code-bg': 'rgba(0, 0, 0, 0.06)',
-    '--whui-hover-bg': 'rgba(0, 0, 0, 0.06)',
-    '--whui-track-bg': 'rgba(0, 0, 0, 0.06)',
-    '--whui-skeleton-base': 'rgba(0, 0, 0, 0.06)',
-    '--whui-editor-fg': '#333333',
-    // GitHub's palette.
     '--whui-diff-gutter-insert': '#cdffd8',
     '--whui-diff-gutter-delete': '#ffdce0',
     '--whui-diff-code-insert': '#e6ffed',
@@ -210,95 +233,129 @@ const APP_COLORS: Record<ResolvedTheme, Record<string, string>> = {
     '--whui-diff-code-insert-edit': '#acf2bd',
     '--whui-diff-code-delete-edit': '#fdb8c0',
     '--whui-diff-omit': 'rgba(0, 0, 0, 0.03)',
-    // The same shield, edged a shade deeper: the white card all but swallows
-    // the yellow's own outline.
     '--whui-external-mod-icon': '#fadb14',
     '--whui-external-mod-icon-edge': '#d4b106',
     '--whui-external-mod-icon-mark': 'rgba(0, 0, 0, 0.88)',
-  },
-};
+  };
+}
 
-// Used by the sidebar where it renders outside a real VSCode webview, which
-// otherwise supplies --vscode-sideBar-background.
-const SIDEBAR_BACKGROUND_FALLBACK: Record<ResolvedTheme, string> = {
-  dark: '#252526',
-  light: '#ececec',
-};
+export function themeVariables(
+  resolved: ResolvedTheme,
+  appearance: ThemeAppearanceConfig = DEFAULT_APPEARANCE_CONFIG
+): Record<string, string> {
+  const preset = resolveActivePreset(resolved, appearance.darkPreset);
+  const { surface } = preset;
+  const accent = normalizeHexColor(appearance.accentColor, preset.defaultAccent);
+  const config = antdTheme(resolved, appearance);
+  const token = theme.getDesignToken(config);
 
-export function themeVariables(resolved: ResolvedTheme): Record<string, string> {
-  const token = theme.getDesignToken(ANTD_THEME[resolved]);
+  const linkColor =
+    resolved === 'dark' ? shiftHexBrightness(accent, 34) : accent;
+  const linkHover =
+    resolved === 'dark'
+      ? shiftHexBrightness(accent, 58)
+      : shiftHexBrightness(accent, -18);
+
+  const cardSurface = appearance.subtleEffects
+    ? surface.cardBgGlass
+    : surface.cardBg;
+  const blurValue = appearance.subtleEffects ? surface.surfaceBlur : '0px';
+  const compact = appearance.density === 'compact';
+
   return {
-    '--whui-text': token.colorText,
-    '--whui-text-secondary': token.colorTextSecondary,
+    '--whui-card-padding': compact ? '12px' : '16px',
+    '--whui-grid-gap': compact ? '12px' : '20px',
+    '--whui-header-padding-y': compact ? '8px' : '12px',
+    '--whui-card-actions-gap': compact ? '10px' : '16px',
+    '--whui-background-color': surface.pageBg,
+    '--whui-text': surface.text,
+    '--whui-text-secondary': surface.textSecondary,
+    '--whui-text-muted': surface.textMuted,
     '--whui-font-family': token.fontFamily,
-    '--whui-card-background-color': token.colorBgContainer,
-    // The surface of a dialog, for what is drawn over its scrolled body.
-    '--whui-modal-background-color': token.colorBgElevated,
-    '--whui-primary': token.colorPrimary,
-    // How antd draws a focused field, for a control beside one that has to read
-    // as focused the same way.
-    '--whui-focus-border': token.colorPrimary,
-    '--whui-focus-ring': token.controlOutline,
-    '--whui-border': token.colorBorderSecondary,
-    '--whui-border-strong': token.colorBorder,
-    // antd's error color, which it draws a number field's value outside the
-    // field's bounds in, and its warning color, a shade deeper on the light
-    // theme, where antd's own gold is faint as text on the white card.
+    '--whui-logo-color': surface.logoColor,
+    '--whui-logo-color-hover': surface.logoColorHover,
+    '--whui-card-background-color': surface.cardBg,
+    '--whui-card-bg': cardSurface,
+    '--whui-card-bg-hover': surface.cardBgHover,
+    '--whui-card-border': surface.border,
+    '--whui-card-border-hover': surface.borderHover,
+    '--whui-card-shadow': surface.cardShadow,
+    '--whui-card-shadow-hover': surface.cardShadowHover,
+    '--whui-header-bg': surface.headerBg,
+    '--whui-surface-blur': blurValue,
+    '--whui-modal-background-color': surface.elevatedBg,
+    '--whui-primary': accent,
+    '--whui-accent-soft': withHexAlpha(accent, resolved === 'dark' ? 0.16 : 0.11),
+    '--whui-accent-soft-hover': withHexAlpha(accent, resolved === 'dark' ? 0.24 : 0.18),
+    '--whui-accent-border': withHexAlpha(accent, resolved === 'dark' ? 0.42 : 0.35),
+    '--whui-link': linkColor,
+    '--whui-link-hover': linkHover,
+    '--whui-focus-border': accent,
+    '--whui-focus-ring': withHexAlpha(accent, resolved === 'dark' ? 0.32 : 0.22),
+    '--whui-border': surface.border,
+    '--whui-border-strong': surface.borderStrong,
+    '--whui-border-faint': surface.borderFaint,
+    '--whui-divider': surface.divider,
+    '--whui-float-bg': surface.floatBg,
+    '--whui-chip-bg': surface.chipBg,
+    '--whui-inline-code-bg': surface.inlineCodeBg,
+    '--whui-hover-bg': surface.hoverBg,
+    '--whui-track-bg': surface.trackBg,
+    '--whui-skeleton-base': surface.skeletonBase,
+    '--whui-editor-fg': surface.editorFg,
     '--whui-error': token.colorError,
     '--whui-warning': resolved === 'light' ? token.gold7 : token.colorWarning,
-    // antd's corners: a chip or an item inside a control, a control, and a
-    // container such as a card.
+    '--whui-success': resolved === 'dark' ? '#34d399' : '#16a34a',
     '--whui-radius-sm': `${token.borderRadiusSM}px`,
     '--whui-radius': `${token.borderRadius}px`,
     '--whui-radius-lg': `${token.borderRadiusLG}px`,
-    // The edge of a bar pinned over content that scrolls under it: antd's
-    // shadow for a borderless card.
-    '--whui-stuck-shadow':
-      resolved === 'light' ? token.boxShadowTertiary : DARK_STUCK_SHADOW,
-    '--whui-rate-star':
-      resolved === 'light' ? LIGHT_RATE_STAR : token.yellow6,
-    // The links on the dark theme's tooltip surface, a gray antd's link blue
-    // all but disappears into: two steps lighter in the same palette.
+    '--whui-stuck-shadow': surface.stuckShadow,
+    '--whui-rate-star': resolved === 'light' ? LIGHT_RATE_STAR : token.yellow6,
     ...(resolved === 'dark' && {
-      '--whui-floating-link': token.blue9,
-      '--whui-floating-link-hover': token.blue10,
+      '--whui-floating-link': shiftHexBrightness(accent, 48),
+      '--whui-floating-link-hover': shiftHexBrightness(accent, 72),
     }),
-    // The two states a mod settings row is marked with, in the gutter beside
-    // it: holding something other than the value its mod declares, and holding
-    // an edit that is not saved yet.
-    '--whui-setting-non-default': token.colorPrimary,
-    // The tint a settings row is washed with for a moment after it is carried
-    // to another place in its array.
-    '--whui-setting-moved-bg': withAlpha(token.colorPrimary, 0.2),
-    // The tint of a selected mod, in either view of the installed mods. Derived
-    // from the primary so "selected" is one color in the app.
-    '--whui-selected-bg': withAlpha(token.colorPrimary, 0.15),
-    ...APP_COLORS[resolved],
+    '--whui-setting-non-default': accent,
+    '--whui-setting-moved-bg': withHexAlpha(accent, 0.2),
+    '--whui-selected-bg': withHexAlpha(accent, resolved === 'dark' ? 0.16 : 0.12),
+    ...diffPalette(resolved),
   };
 }
 
 const VARIABLES_STYLE_ID = 'whui-theme-variables';
 
-function themeRules(resolved: ResolvedTheme) {
+function themeRules(
+  resolved: ResolvedTheme,
+  appearance: ThemeAppearanceConfig
+) {
+  const preset = resolveActivePreset(resolved, appearance.darkPreset);
   const body = `body[data-theme="${resolved}"]`;
-  const declarations = Object.entries(themeVariables(resolved))
+  const declarations = Object.entries(themeVariables(resolved, appearance))
     .map(([name, value]) => `${name}: ${value};`)
     .join(' ');
   return (
     `${body} { ${declarations} }\n` +
     `${body}[data-content="sidebar"] { --whui-background-color: ` +
-    `var(--vscode-sideBar-background, ${SIDEBAR_BACKGROUND_FALLBACK[resolved]}); }`
+    `var(--vscode-sideBar-background, ${preset.surface.sidebarFallback}); }`
   );
 }
 
-// Puts the variables of both themes in the document, keyed by
-// `body[data-theme]`, so switching theme is a matter of that attribute alone.
-export function installThemeVariables() {
-  if (document.getElementById(VARIABLES_STYLE_ID)) {
-    return;
+// Installs or updates the CSS custom properties for both light and dark modes
+// keyed by `body[data-theme]`, reflecting the current preset, accent color,
+// and surface effect preference.
+export function installThemeVariables(
+  appearance: ThemeAppearanceConfig = DEFAULT_APPEARANCE_CONFIG
+) {
+  let style = document.getElementById(
+    VARIABLES_STYLE_ID
+  ) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement('style');
+    style.id = VARIABLES_STYLE_ID;
+    document.head.appendChild(style);
   }
-  const style = document.createElement('style');
-  style.id = VARIABLES_STYLE_ID;
-  style.textContent = `${themeRules('dark')}\n${themeRules('light')}`;
-  document.head.appendChild(style);
+  const nextCss = `${themeRules('dark', appearance)}\n${themeRules('light', appearance)}`;
+  if (style.textContent !== nextCss) {
+    style.textContent = nextCss;
+  }
 }

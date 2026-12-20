@@ -6,17 +6,18 @@ import { useNavigationBlock } from '@app/navigationBlock';
 import { useReadWriteGuard } from '@app/panel/shared/useReadWriteGuard';
 import { useResync } from '@app/panel/shared/useResync';
 import { useUnsavedChangesPrompt } from '@app/panel/shared/useUnsavedChangesPrompt';
-import { useTheme } from '@app/theme';
 import { replaceEqualDeep, sanitizeUrl, testIdProps } from '@app/utils';
 import { useGetAppSettings, useUpdateAppSettings } from '@app/webviewIPC';
 import { type AppSettings } from '@app/webviewIPCMessages';
 import { RowStack } from '@app/components/RowList';
 import { SettingRow, SettingRowMeta } from '@app/panel/shared/SettingRow';
-import { Alert, Badge, Button, Checkbox, Collapse, Modal, Segmented, Space, Switch, Tooltip } from 'antd';
+import { Alert, Badge, Button, Checkbox, Collapse, Modal, Space, Switch, Tooltip } from 'antd';
 import { useCallback, useContext, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import styled from 'styled-components';
 
+import { AppearanceControls } from '../AppearanceControls';
+import { PhoenixBackupSection } from './PhoenixBackupSection';
 import { RunAtStartup } from './RunAtStartup';
 import { ShowExternalMods } from './ShowExternalMods';
 import { UserDataSection } from './userData';
@@ -112,8 +113,6 @@ function Settings() {
   const appLanguage = i18n.resolvedLanguage;
 
   const { loggingEnabled } = useContext(AppUISettingsContext);
-
-  const { theme, setTheme } = useTheme();
 
   const [appSettings, setAppSettings] = useState<Partial<AppSettings> | null>(
     null
@@ -304,17 +303,7 @@ function Settings() {
             title={t('settings.theme.title')}
             description={t('settings.theme.description')}
           />
-          <Segmented
-            value={theme}
-            onChange={(value) => {
-              setTheme(value === 'light' || value === 'auto' ? value : 'dark');
-            }}
-            options={[
-              { label: t('settings.theme.dark'), value: 'dark', title: '' },
-              { label: t('settings.theme.light'), value: 'light', title: '' },
-              { label: t('settings.theme.system'), value: 'auto', title: '' },
-            ]}
-          />
+          <AppearanceControls />
         </SettingRow>
         <SettingRow data-testid="app-setting" data-setting-key="disableUpdateCheck">
           <SettingRowMeta
@@ -359,6 +348,18 @@ function Settings() {
             description={t('settings.userData.description')}
           />
           <UserDataSection onImported={reloadAppSettings} />
+        </SettingRow>
+        <SettingRow>
+          <SettingRowMeta
+            title={t('settings.phoenixBackup.title', {
+              defaultValue: 'Windhawk Phoenix workspace snapshot',
+            })}
+            description={t('settings.phoenixBackup.description', {
+              defaultValue:
+                'Export or restore your Phoenix theme, favorites, saved mod profiles, and active mod states in a single portable JSON file.',
+            })}
+          />
+          <PhoenixBackupSection />
         </SettingRow>
       </SettingsList>
       <Collapse

@@ -10,6 +10,7 @@ import {
   faFilter,
   faSearch,
   faSort,
+  faStar,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Alert, Badge, Button, Empty, type InputRef, Result, Tooltip } from 'antd';
@@ -31,6 +32,8 @@ import useKeyboardShortcut, { isTypingTarget } from '../shared/useKeyboardShortc
 import { type ModOperation } from './modOperation';
 import ModOperationModal from './ModOperationModal';
 import { isModPageFromApp, MODS_PATH } from './modsPath';
+import { QuickFilterChips, SearchShortcutBadge } from './QuickFilterBar';
+import { useModFavorites } from './useModFavorites';
 import { useSearchAutoFocus } from './useSearchAutoFocus';
 
 const CenteredContainer = styled.div`
@@ -183,6 +186,8 @@ interface OnlineModCardProps {
   // The revision an external entry lists.
   listedRevision?: string;
   installedDetails?: InstalledModEntry;
+  isFavorite: boolean;
+  onToggleFavorite: (modId: string) => void;
   onDetailsButtonClick: () => void;
   navigate: NavigateFunction;
 }
@@ -196,6 +201,8 @@ const OnlineModCard = memo(function OnlineModCard({
   repositoryDetails,
   listedRevision,
   installedDetails,
+  isFavorite,
+  onToggleFavorite,
   onDetailsButtonClick,
   navigate,
 }: OnlineModCardProps) {
@@ -217,6 +224,15 @@ const OnlineModCard = memo(function OnlineModCard({
       modMetadata={modMetadata}
       repositoryDetails={repositoryDetails}
       listedRevision={listedRevision}
+      favorite={{
+        active: isFavorite,
+        onToggle: () => onToggleFavorite(modId),
+        label: t(isFavorite ? 'mod.removeFavorite' : 'mod.addFavorite', {
+          defaultValue: isFavorite
+            ? 'Remove from favorites'
+            : 'Add to favorites',
+        }) as string,
+      }}
       buttons={[
         /// #if WEBSITE
         {
@@ -595,7 +611,9 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
 
   // UI state managed internally
   const [sortingOrder, setSortingOrder] = useState('popular-top-rated');
+  const [quickCategory, setQuickCategory] = useState<string>('all');
   const [infiniteScrollLoadedItems, setInfiniteScrollLoadedItems] = useState(30);
+  const { favorites, toggleFavorite } = useModFavorites();
   const [detailsButtonClicked, setDetailsButtonClicked] = useState(false);
   const markDetailsButtonClicked = useCallback(
     () => setDetailsButtonClicked(true),
@@ -666,6 +684,70 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
     [listedMods, getModMetadata]
   );
 
+  const matchesQuickCategory = useCallback(
+    (modId: string, metadata: ModMetadata, category: string) => {
+      if (category === 'all') {
+        return true;
+      }
+      if (category === 'favorites') {
+        return favorites.has(modId);
+      }
+      const processes = extractValidProcesses(metadata.include || []).map((p) =>
+        p.toLowerCase()
+      );
+      switch (category) {
+        case 'explorer':
+          return processes.some(
+            (p) =>
+              p === 'explorer.exe' ||
+              p === 'shellhost.exe' ||
+              p === 'shellexperiencehost.exe'
+          );
+        case 'startmenu':
+          return processes.some(
+            (p) =>
+              p === 'startmenuexperiencehost.exe' || p === 'searchhost.exe'
+          );
+        case 'browsers':
+          return processes.some(
+            (p) =>
+              p === 'chrome.exe' ||
+              p === 'msedge.exe' ||
+              p === 'firefox.exe' ||
+              p === 'brave.exe' ||
+              p === 'opera.exe' ||
+              p === 'vivaldi.exe'
+          );
+        case 'global':
+          return processes.includes('*');
+        default:
+          return true;
+      }
+    },
+    [favorites]
+  );
+
+  const quickCategoryCounts = useMemo(() => {
+    const entries = Object.entries(listedMods || {});
+    const counts = {
+      all: entries.length,
+      explorer: 0,
+      startmenu: 0,
+      browsers: 0,
+      global: 0,
+      favorites: 0,
+    };
+    for (const [modId, mod] of entries) {
+      const metadata = getModMetadata(mod);
+      if (matchesQuickCategory(modId, metadata, 'explorer')) counts.explorer++;
+      if (matchesQuickCategory(modId, metadata, 'startmenu')) counts.startmenu++;
+      if (matchesQuickCategory(modId, metadata, 'browsers')) counts.browsers++;
+      if (matchesQuickCategory(modId, metadata, 'global')) counts.global++;
+      if (favorites.has(modId)) counts.favorites++;
+    }
+    return counts;
+  }, [listedMods, getModMetadata, matchesQuickCategory, favorites]);
+
   const installedModsFilteredAndSorted = useMemo(() => {
     const filterWords = filterText.toLowerCase().split(/\s+/)
       .map(word => word.trim())
@@ -674,6 +756,10 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
       .filter(([modId, mod]) => {
         const metadata = getModMetadata(mod);
         const metadataEnglish = getModMetadataEnglish(mod);
+
+        if (!matchesQuickCategory(modId, metadata, quickCategory)) {
+          return false;
+        }
 
         // Apply text filter
         if (filterWords.length > 0) {
@@ -853,7 +939,7 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
 
         return 0;
       });
-  }, [listedMods, sortingOrder, filterText, filterOptions, getModMetadata, getModMetadataEnglish, getModDetails, installedModIds]);
+  }, [listedMods, sortingOrder, filterText, filterOptions, quickCategory, matchesQuickCategory, getModMetadata, getModMetadataEnglish, getModDetails, installedModIds]);
 
   const { sentinelRef } = useInfiniteScroll({
     dataLength: infiniteScrollLoadedItems,
@@ -955,6 +1041,11 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
               contextMenuItems={searchContextMenuItems}
               data-testid="mods-search"
               prefix={<FontAwesomeIcon icon={faSearch} />}
+              suffix={
+                !isMobile && !searchInputFocused && !filterText ? (
+                  <SearchShortcutBadge aria-hidden>/</SearchShortcutBadge>
+                ) : undefined
+              }
               placeholder={t(isMobile || searchInputFocused ? 'modSearch.placeholder' : 'modSearch.placeholderWithHint') as string}
               allowClear
               value={filterText}
@@ -1138,6 +1229,91 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
               </IconButton>
             </DropdownModal>
           </SearchFilterContainer>
+          <QuickFilterChips
+            items={[
+              {
+                key: 'all',
+                label: t('explore.categories.all', { defaultValue: 'All' }),
+                count: quickCategoryCounts.all,
+                active: quickCategory === 'all',
+                onClick: () => {
+                  resetInfiniteScrollLoadedItems();
+                  setQuickCategory('all');
+                },
+              },
+              {
+                key: 'explorer',
+                label: t('explore.categories.explorer', {
+                  defaultValue: 'Taskbar & Explorer',
+                }),
+                count: quickCategoryCounts.explorer,
+                active: quickCategory === 'explorer',
+                onClick: () => {
+                  resetInfiniteScrollLoadedItems();
+                  setQuickCategory(
+                    quickCategory === 'explorer' ? 'all' : 'explorer'
+                  );
+                },
+              },
+              {
+                key: 'startmenu',
+                label: t('explore.categories.startMenu', {
+                  defaultValue: 'Start Menu',
+                }),
+                count: quickCategoryCounts.startmenu,
+                active: quickCategory === 'startmenu',
+                onClick: () => {
+                  resetInfiniteScrollLoadedItems();
+                  setQuickCategory(
+                    quickCategory === 'startmenu' ? 'all' : 'startmenu'
+                  );
+                },
+              },
+              {
+                key: 'browsers',
+                label: t('explore.categories.browsers', {
+                  defaultValue: 'Browsers',
+                }),
+                count: quickCategoryCounts.browsers,
+                active: quickCategory === 'browsers',
+                onClick: () => {
+                  resetInfiniteScrollLoadedItems();
+                  setQuickCategory(
+                    quickCategory === 'browsers' ? 'all' : 'browsers'
+                  );
+                },
+              },
+              {
+                key: 'global',
+                label: t('explore.categories.global', {
+                  defaultValue: 'All processes',
+                }),
+                count: quickCategoryCounts.global,
+                active: quickCategory === 'global',
+                onClick: () => {
+                  resetInfiniteScrollLoadedItems();
+                  setQuickCategory(
+                    quickCategory === 'global' ? 'all' : 'global'
+                  );
+                },
+              },
+              {
+                key: 'favorites',
+                label: t('explore.categories.favorites', {
+                  defaultValue: 'Favorites',
+                }),
+                count: quickCategoryCounts.favorites,
+                icon: faStar,
+                active: quickCategory === 'favorites',
+                onClick: () => {
+                  resetInfiniteScrollLoadedItems();
+                  setQuickCategory(
+                    quickCategory === 'favorites' ? 'all' : 'favorites'
+                  );
+                },
+              },
+            ]}
+          />
           {showExternalMods &&
             externalCatalogError !== undefined &&
             !externalCatalogErrorDismissed && (
@@ -1171,6 +1347,8 @@ export function ModsBrowserOnlineView<TMod>(props: ModsBrowserOnlineViewProps<TM
                       repositoryDetails={getModDetails(mod)}
                       listedRevision={getModSubmission?.(mod).revision}
                       installedDetails={installedMods?.[modId]}
+                      isFavorite={favorites.has(modId)}
+                      onToggleFavorite={toggleFavorite}
                       onDetailsButtonClick={markDetailsButtonClicked}
                       navigate={navigate}
                     />

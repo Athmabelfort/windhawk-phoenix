@@ -5,8 +5,7 @@ import {
   faInfo,
   faLanguage,
   faList,
-  faMoon,
-  faSun,
+  faSearch,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -14,22 +13,35 @@ import { Badge, type BadgeProps, Button, Dropdown } from 'antd';
 import { useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import styled from 'styled-components';
+import styled, { css } from 'styled-components';
+import { AppearancePopoverButton } from './AppearanceControls';
 import logo from './assets/logo-white.svg';
-/// #if !APP
+/// #if APP
+import { openCommandPalette } from './CommandPalette';
+/// #else
 import { appLanguages } from '@app/constants/languages';
 import { setLanguage } from '@app/i18n';
-import { useTheme } from '@app/theme';
 import { writeStoredValue } from '@app/utils';
 import ButtonLink from './shared/ButtonLink';
 /// #endif
+
+const HeaderBar = styled.div`
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  background: var(--whui-header-bg);
+  backdrop-filter: blur(var(--whui-surface-blur));
+  -webkit-backdrop-filter: blur(var(--whui-surface-blur));
+  border-bottom: 1px solid var(--whui-divider);
+`;
 
 const Header = styled.header`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  padding: 20px 20px 0;
-  column-gap: 20px;
+  padding: var(--whui-header-padding-y, 12px) 20px;
+  column-gap: 16px;
+  row-gap: 8px;
   margin: 0 auto;
   width: 100%;
   max-width: var(--whui-max-width);
@@ -37,7 +49,9 @@ const Header = styled.header`
 
 const HeaderLogo = styled.div`
   margin-inline-end: auto;
-  font-size: 40px;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   font-family: Oxanium;
   user-select: none;
@@ -47,40 +61,87 @@ const HeaderLogo = styled.div`
 // The logo is a monochrome silhouette rendered via a CSS mask so it can be
 // tinted with `currentColor`, letting it follow the surrounding text color
 // (including the theme and hover color) the same way the adjacent wordmark does.
-// An <img> can't inherit `color`, so it would stay a fixed white.
 const LogoMark = styled.span`
   display: inline-block;
-  width: 80px;
-  height: 80px;
+  width: 40px;
+  height: 40px;
   vertical-align: middle;
-  margin-inline-end: 6px;
+  margin-inline-end: 8px;
   background-color: currentColor;
   -webkit-mask: url(${logo}) center / contain no-repeat;
   mask: url(${logo}) center / contain no-repeat;
+  transition: transform 0.18s ease, background-color 0.18s ease;
 
-  // Forced colors (Windows High Contrast) rewrites background-color to Canvas,
-  // which paints the mask in the page background and erases the logo. The
-  // system color keywords are honored as authored, so name one explicitly; it
-  // has to match what the adjacent wordmark is forced to, which is the page
-  // text color on its own, ButtonText inside the button below and LinkText
-  // inside the link.
   @media (forced-colors: active) {
     background-color: CanvasText;
   }
 `;
 
-const HeaderButtonsWrapper = styled.div`
+const HeaderRight = styled.div`
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 12px 0;
+  gap: 8px;
+`;
+
+const HeaderButtonsWrapper = styled.nav`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--whui-chip-bg);
+  border: 1px solid var(--whui-border);
+`;
+
+const NavButton = styled(Button)<{ $active: boolean }>`
+  && {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 7px;
+    height: 32px;
+    padding-inline: 12px;
+    font-weight: ${({ $active }) => ($active ? 600 : 500)};
+    border-color: ${({ $active }) =>
+      $active ? 'var(--whui-accent-border)' : 'transparent'};
+    background: ${({ $active }) =>
+      $active ? 'var(--whui-accent-soft)' : 'transparent'};
+    color: ${({ $active }) =>
+      $active ? 'var(--whui-text)' : 'var(--whui-text-secondary)'};
+    box-shadow: none;
+    transition: background-color 0.15s ease, color 0.15s ease,
+      border-color 0.15s ease;
+
+    &:hover {
+      background: ${({ $active }) =>
+        $active ? 'var(--whui-accent-soft-hover)' : 'var(--whui-hover-bg)'};
+      color: var(--whui-text);
+      border-color: ${({ $active }) =>
+        $active ? 'var(--whui-accent-border)' : 'transparent'};
+    }
+
+    ${({ $active }) =>
+      $active &&
+      css`
+        svg {
+          color: var(--whui-primary);
+        }
+      `}
+  }
 `;
 
 const HeaderLogoLink = styled(Link)`
+  display: inline-flex;
+  align-items: center;
   color: var(--whui-logo-color);
 
   &:hover {
     color: var(--whui-logo-color-hover);
+    ${LogoMark} {
+      transform: scale(1.04);
+    }
   }
 
   @media (forced-colors: active) {
@@ -90,13 +151,9 @@ const HeaderLogoLink = styled(Link)`
   }
 `;
 
-// The panel navigates in place, so its logo is a button that calls navigate(),
-// the same affordance its header buttons are. An anchor would be the odd one
-// out: it drags like a link, antd's reset paints it over on :active and clears
-// the focus ring it would otherwise carry, and the address it offers to copy or
-// open elsewhere only means something inside the webview.
 const HeaderLogoButton = styled.button`
-  display: inline;
+  display: inline-flex;
+  align-items: center;
   padding: 0;
   border: 0;
   background: none;
@@ -106,6 +163,9 @@ const HeaderLogoButton = styled.button`
 
   &:hover {
     color: var(--whui-logo-color-hover);
+    ${LogoMark} {
+      transform: scale(1.04);
+    }
   }
 
   @media (forced-colors: active) {
@@ -115,8 +175,51 @@ const HeaderLogoButton = styled.button`
   }
 `;
 
+const CommandTriggerButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--whui-border);
+  background: var(--whui-chip-bg);
+  color: var(--whui-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease;
+
+  &:hover {
+    color: var(--whui-text);
+    border-color: var(--whui-border-hover);
+    background: var(--whui-hover-bg);
+  }
+
+  kbd {
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--whui-border-strong);
+    background: var(--whui-card-background-color);
+    font-size: 10px;
+    font-family: monospace;
+    color: var(--whui-text-muted);
+  }
+`;
+
 const LogoTextHidden = styled.span`
   visibility: hidden;
+`;
+
+const LogoEdition = styled.span`
+  margin-inline-start: 0.28em;
+  color: var(--whui-primary);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+
+  @media (forced-colors: active) {
+    color: inherit;
+  }
 `;
 
 /// #if APP
@@ -155,46 +258,85 @@ function AppHeaderHosted() {
       route: '/settings',
       icon: faCog,
       testId: 'nav-settings',
-      badge: loggingEnabled ? {
-        status: 'warning',
-        title: t('general.status.loggingEnabled'),
-      } : undefined,
+      badge: loggingEnabled
+        ? {
+            status: 'warning',
+            title: t('general.status.loggingEnabled'),
+          }
+        : undefined,
     },
     {
       text: t('appHeader.about'),
       route: '/about',
       icon: faInfo,
       testId: 'nav-about',
-      badge: updateIsAvailable ? {
-        status: 'error',
-        title: t('about.update.title'),
-      } : undefined,
+      badge: updateIsAvailable
+        ? {
+            status: 'error',
+            title: t('about.update.title'),
+          }
+        : undefined,
     },
   ];
 
+  const isRouteActive = (route: string) => {
+    if (route === '/') {
+      return location.pathname === '/' || location.pathname.startsWith('/mods/');
+    }
+    return location.pathname === route || location.pathname.startsWith(route + '/');
+  };
+
   return (
-    <Header data-testid="app-header">
-      <HeaderLogo>
-        <HeaderLogoButton type="button" onClick={() => navigate('/')}>
-          <LogoMark aria-hidden /> Windhawk
-        </HeaderLogoButton>
-      </HeaderLogo>
-      <HeaderButtonsWrapper>
-        {buttons.map(({ text, route, icon, testId, badge }) => (
-          <Badge key={route} dot={!!badge} status={badge?.status} title={badge?.title}>
-            <Button
-              type={location.pathname === route ? 'primary' : 'default'}
-              ghost
-              data-testid={testId}
-              onClick={() => navigate(route)}
-            >
-              <FontAwesomeIcon icon={icon} />
-              {text}
-            </Button>
-          </Badge>
-        ))}
-      </HeaderButtonsWrapper>
-    </Header>
+    <HeaderBar>
+      <Header data-testid="app-header">
+        <HeaderLogo>
+          <HeaderLogoButton type="button" onClick={() => navigate('/')}>
+            <LogoMark aria-hidden /> Windhawk{' '}
+            <LogoEdition>Phoenix</LogoEdition>
+          </HeaderLogoButton>
+        </HeaderLogo>
+        <HeaderRight>
+          <HeaderButtonsWrapper aria-label="Primary navigation">
+            {buttons.map(({ text, route, icon, testId, badge }) => {
+              const active = isRouteActive(route);
+              return (
+                <Badge
+                  key={route}
+                  dot={!!badge}
+                  status={badge?.status}
+                  title={badge?.title}
+                  offset={[-4, 4]}
+                >
+                  <NavButton
+                    type="text"
+                    $active={active}
+                    data-testid={testId}
+                    onClick={() => navigate(route)}
+                  >
+                    <FontAwesomeIcon icon={icon} />
+                    {text}
+                  </NavButton>
+                </Badge>
+              );
+            })}
+          </HeaderButtonsWrapper>
+          <CommandTriggerButton
+            type="button"
+            data-testid="header-command-palette-button"
+            aria-label={
+              t('commandPalette.triggerLabel', {
+                defaultValue: 'Command Palette (Ctrl+K)',
+              }) as string
+            }
+            onClick={openCommandPalette}
+          >
+            <FontAwesomeIcon icon={faSearch} />
+            <kbd>Ctrl+K</kbd>
+          </CommandTriggerButton>
+          <AppearancePopoverButton />
+        </HeaderRight>
+      </Header>
+    </HeaderBar>
   );
 }
 /// #else
@@ -207,7 +349,6 @@ type HeaderButtonWebsite = {
 function AppHeaderBrowser() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const { resolvedTheme, setTheme } = useTheme();
 
   const buttons: HeaderButtonWebsite[] = [
     {
@@ -249,65 +390,66 @@ function AppHeaderBrowser() {
   ];
 
   return (
-    <Header>
-      <HeaderLogo>
-        {location.pathname === '/' ? (
-          <>
+    <HeaderBar>
+      <Header>
+        <HeaderLogo>
+          {location.pathname === '/' ? (
+            <>
+              <HeaderLogoLink to="/">
+                <LogoMark role="img" aria-label="Windhawk Phoenix" />
+              </HeaderLogoLink>
+              <LogoTextHidden> Windhawk Phoenix</LogoTextHidden>
+            </>
+          ) : (
             <HeaderLogoLink to="/">
-              <LogoMark role="img" aria-label="Windhawk" />
+              <LogoMark aria-hidden /> Windhawk{' '}
+              <LogoEdition>Phoenix</LogoEdition>
             </HeaderLogoLink>
-            {/* A hidden text that serves as a layout placeholder */}
-            <LogoTextHidden> Windhawk</LogoTextHidden>
-          </>
-        ) : (
-          <HeaderLogoLink to="/">
-            <LogoMark aria-hidden /> Windhawk
-          </HeaderLogoLink>
-        )}
-      </HeaderLogo>
-      <HeaderButtonsWrapper>
-        {buttons.map(({ text, route, icon }) => (
-          <ButtonLink
-            key={route}
-            to={route}
-            type={location.pathname.replace(/\/+$/, '') === route.replace(/\/+$/, '') ? 'primary' : 'default'}
-            ghost
+          )}
+        </HeaderLogo>
+        <HeaderRight>
+          <HeaderButtonsWrapper>
+            {buttons.map(({ text, route, icon }) => (
+              <ButtonLink
+                key={route}
+                to={route}
+                type={
+                  location.pathname.replace(/\/+$/, '') ===
+                  route.replace(/\/+$/, '')
+                    ? 'primary'
+                    : 'text'
+                }
+              >
+                <FontAwesomeIcon icon={icon} />
+                {text}
+              </ButtonLink>
+            ))}
+          </HeaderButtonsWrapper>
+          <Dropdown
+            menu={{
+              style: { maxHeight: '400px', overflowY: 'auto' },
+              items: languageMenuItems,
+              selectedKeys: [i18n.language],
+              onClick: ({ key }) => {
+                if (key !== 'contribute') {
+                  handleLanguageChange(key);
+                }
+              },
+            }}
+            trigger={['click']}
           >
-            <FontAwesomeIcon icon={icon} />
-            {text}
-          </ButtonLink>
-        ))}
-        <Dropdown
-          menu={{
-            style: { maxHeight: '400px', overflowY: 'auto' },
-            items: languageMenuItems,
-            selectedKeys: [i18n.language],
-            onClick: ({ key }) => {
-              if (key !== 'contribute') {
-                handleLanguageChange(key);
-              }
-            },
-          }}
-          trigger={['click']}
-        >
-          <Button
-            ghost
-            title={t('website.appHeader.language')}
-            aria-label={t('website.appHeader.language')}
-          >
-            <FontAwesomeIcon icon={faLanguage} />
-          </Button>
-        </Dropdown>
-        <Button
-          ghost
-          title={t('website.appHeader.toggleTheme')}
-          aria-label={t('website.appHeader.toggleTheme')}
-          onClick={() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light')}
-        >
-          <FontAwesomeIcon icon={resolvedTheme === 'light' ? faMoon : faSun} />
-        </Button>
-      </HeaderButtonsWrapper>
-    </Header>
+            <Button
+              type="text"
+              title={t('website.appHeader.language')}
+              aria-label={t('website.appHeader.language')}
+            >
+              <FontAwesomeIcon icon={faLanguage} />
+            </Button>
+          </Dropdown>
+          <AppearancePopoverButton />
+        </HeaderRight>
+      </Header>
+    </HeaderBar>
   );
 }
 /// #endif

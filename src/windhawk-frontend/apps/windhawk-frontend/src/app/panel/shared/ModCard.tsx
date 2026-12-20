@@ -1,12 +1,29 @@
-import { faComment, faUser } from '@fortawesome/free-solid-svg-icons';
+import {
+  faComment,
+  faSliders,
+  faStar,
+  faUser,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Badge, Button, Card, Checkbox, Divider, Rate, Switch, Tooltip } from 'antd';
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Divider,
+  Rate,
+  Switch,
+  Tooltip,
+} from 'antd';
 import { useTranslation } from 'react-i18next';
 import styled, { css } from 'styled-components';
 import EllipsisText from '@app/components/EllipsisText';
 import { PopconfirmModal } from '@app/components/InputWithContextMenu';
 import { formatCompactCount } from '@app/utils';
-import { type ModMetadata, type RepositoryDetails } from '@app/webviewIPCMessages';
+import {
+  type ModMetadata,
+  type RepositoryDetails,
+} from '@app/webviewIPCMessages';
 import ButtonLink from './ButtonLink';
 import ModReviewsPopover from './reviews/ModReviewsPopover';
 import { ExternalModIcon, LocalModIcon } from './ModKindIcon';
@@ -18,7 +35,7 @@ import ModSelectBox, {
   modSelectBoxRevealed,
 } from './ModSelectBox';
 
-const ModCardRibbon = styled(Badge.Ribbon) <{ $hidden: boolean }>`
+const ModCardRibbon = styled(Badge.Ribbon)<{ $hidden: boolean }>`
   ${({ $hidden }) =>
     $hidden &&
     css`
@@ -26,45 +43,84 @@ const ModCardRibbon = styled(Badge.Ribbon) <{ $hidden: boolean }>`
     `}
 `;
 
-const ModCardWrapperInner = styled(Card)`
+const ModCardWrapperInner = styled(Card)<{
+  $statusActive?: boolean;
+  $hasSwitch?: boolean;
+}>`
   // Fill whole height and stick buttons to the bottom.
   height: 100%;
+  background: var(--whui-card-bg);
+  backdrop-filter: blur(var(--whui-surface-blur));
+  -webkit-backdrop-filter: blur(var(--whui-surface-blur));
+  border: 1px solid var(--whui-card-border);
+  border-radius: var(--whui-radius-lg);
+  box-shadow: var(--whui-card-shadow);
+  transition: transform 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease, background-color 0.18s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    background: var(--whui-card-bg-hover);
+    border-color: var(--whui-card-border-hover);
+    box-shadow: var(--whui-card-shadow-hover);
+  }
+
+  ${({ $hasSwitch, $statusActive }) =>
+    $hasSwitch &&
+    css`
+      border-inline-start: 3px solid
+        ${$statusActive ? 'var(--whui-primary)' : 'var(--whui-card-border)'};
+    `}
 
   > .ant-card-body {
     height: 100%;
+    padding: var(--whui-card-padding, 16px);
     display: flex;
     flex-direction: column;
 
     > .ant-card-meta {
       flex: 1;
     }
+
+    .ant-card-meta-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .ant-card-meta-description {
+      color: var(--whui-text-secondary);
+      font-size: 13px;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:hover {
+      transform: none;
+    }
   }
 `;
 
 const ModCardTitleContainer = styled.div`
   display: flex;
+  align-items: center;
+  gap: 4px;
 `;
 
-// The room between the card's edge and the line its title is on: antd's body
-// padding at size="small". It is what the checkbox travels across.
-const CARD_BODY_PADDING = 12;
+// Matches the card body inline padding so the selection checkbox reaches the edge.
+const CARD_BODY_PADDING = 16;
 
-// What a card that can be selected adds, and nothing more: a card rendered
-// without the selection prop - the online browser's, the featured strip's, the
-// website's - is laid out and painted exactly as it is with none of this here.
 const selectable = css`
-  // The checkbox comes out from under the card's own edge, so the title line
-  // reaches back across the card's padding and clips there.
   ${ModCardTitleContainer} {
     ${modSelectBoxReach(CARD_BODY_PADDING)}
   }
 
-  // Both of antd's clips between that line and the card sit where the line
-  // begins, and either one would cut the box off before it ever got to the edge,
-  // so both give way to the one above. What each was worth is put back where it
-  // is still wanted: the detail column shrinks past its content on a min-width
-  // rather than on its overflow, and the description keeps a clip of its own,
-  // since neither has anything to draw out there.
   .ant-card-meta-section {
     overflow: visible;
     min-width: 0;
@@ -78,33 +134,18 @@ const selectable = css`
     overflow: hidden;
   }
 
-  // What brings the checkbox out. Its own hover, the mod being checked, and -
-  // read past the card, off the list container - anything at all being checked:
-  // selecting is a mode the user is in, whatever the pointer is doing. That last
-  // one also settles the names: once a selection is under way every card in the
-  // grid has made room, so the line only moves on the way into a selection and
-  // on the way out of one, not card by card as the pointer crosses them.
   &:hover ${ModSelectBox},
   &[data-selected] ${ModSelectBox},
   [data-selection-active] & ${ModSelectBox} {
     ${modSelectBoxRevealed}
   }
 
-  // A device with no pointer has nothing to reveal them with, so there they
-  // simply stand. Asked as whether hover exists rather than whether the device
-  // is a phone: a touch laptop has both a finger and a pointer.
   @media (hover: none) {
     ${ModSelectBox} {
       ${modSelectBoxRevealed}
     }
   }
 
-  // Once the pointer moves on, a 16px checkbox is the only mark a selected mod
-  // carries, which is too thin to confirm a removal of eight against. A gradient
-  // rather than a background color: the tint is translucent, and a translucent
-  // background color would replace the card's own and let the page show through
-  // instead of tinting it. The border changes color only - a width change would
-  // move every pixel of the card's content inward as it was selected.
   &[data-selected] ${ModCardWrapperInner} {
     background-image: linear-gradient(
       var(--whui-selected-bg),
@@ -115,7 +156,6 @@ const selectable = css`
 `;
 
 const ModCardWrapper = styled.div<{ $selectable?: boolean }>`
-  // Fill whole height.
   > .ant-ribbon-wrapper {
     height: 100%;
   }
@@ -127,6 +167,37 @@ const ModCardTitle = styled(EllipsisText)`
   flex: 1;
 `;
 
+const FavoriteButton = styled.button<{ $active: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: ${({ $active }) =>
+    $active ? 'var(--whui-rate-star)' : 'var(--whui-text-muted)'};
+  opacity: ${({ $active }) => ($active ? 1 : 0.45)};
+  cursor: pointer;
+  flex: none;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease,
+    transform 0.15s ease;
+
+  &:hover {
+    opacity: 1;
+    color: var(--whui-rate-star);
+    background: var(--whui-hover-bg);
+    transform: scale(1.08);
+  }
+
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--whui-focus-border);
+  }
+`;
+
 // antd's ribbon: its font size, its inline padding, and how far it overhangs
 // the card's edge.
 const RIBBON_FONT_SIZE = 14;
@@ -134,11 +205,6 @@ const RIBBON_PADDING = 8;
 const RIBBON_OVERHANG = 8;
 const CARD_BORDER = 1;
 
-// The ribbon lies over the card, out of the title line's flow, so the line ends
-// in a hidden copy of it that keeps the title and its icons clear of it. antd's
-// ribbon styles reach only the ribbon itself, so the copy restates what sizes
-// it, and runs on across the card's padding and border to end where the ribbon
-// does.
 const ModCardTitleRibbonContent = styled.span`
   flex: none;
   margin-inline-start: 8px;
@@ -151,32 +217,64 @@ const ModCardTitleRibbonContent = styled.span`
 `;
 
 const ModLocalIcon = styled(LocalModIcon)`
-  margin-inline-start: 4px;
+  margin-inline-start: 2px;
 `;
 
 const ModExternalIcon = styled(ExternalModIcon)`
-  margin-inline-start: 4px;
+  margin-inline-start: 2px;
+`;
+
+const ProcessChipsRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+`;
+
+const ProcessChip = styled.span`
+  display: inline-flex;
+  align-items: center;
+  max-width: 150px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--whui-chip-bg);
+  border: 1px solid var(--whui-border);
+  color: var(--whui-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 `;
 
 const ModCardActionsContainer = styled.div`
   display: flex;
   align-items: center;
-  margin-top: 20px;
+  margin-top: var(--whui-card-actions-gap, 16px);
+  padding-top: 10px;
+  border-top: 1px solid var(--whui-divider);
   text-align: end;
-
-  > :not(:last-child) {
-    margin-inline-end: 10px;
-  }
+  gap: 8px;
 
   > :last-child {
     margin-inline-start: auto;
   }
 `;
 
-// The star rules here are doubled to carry the weight of antd's
-// .ant-rate .ant-rate-star:not(:last-child).
+const QuickSettingsButton = styled(Button)`
+  && {
+    padding-inline: 8px;
+    color: var(--whui-text-secondary);
+
+    &:hover {
+      color: var(--whui-primary);
+      border-color: var(--whui-accent-border);
+    }
+  }
+`;
+
 const ModRate = styled(Rate)`
-  font-size: 14px;
+  font-size: 13px;
   pointer-events: none;
 
   && > .ant-rate-star {
@@ -184,16 +282,12 @@ const ModRate = styled(Rate)`
   }
 `;
 
-// One count of the footer, compact; the full number is in what hovering it
-// opens.
 const StatSegment = styled.span`
   white-space: nowrap;
+  color: var(--whui-text-secondary);
+  font-size: 12px;
 `;
 
-// A segment as antd's small text button: the inline padding narrowed so the
-// hover stops short of the divider, and taken back with the border by a margin,
-// so the segment sits where it would as plain text. Doubled to outrank antd's
-// .ant-btn-sm.
 const ReviewsCountButton = styled(Button)`
   && {
     padding-inline: 3px;
@@ -206,7 +300,7 @@ const RatingBreakdownTooltip = styled.div`
   grid-template-columns: auto 1fr auto;
   gap: 8px;
   align-items: center;
-  min-width: 234px; // Max tooltip width
+  min-width: 234px;
 `;
 
 const BreakdownLine = styled.div`
@@ -252,10 +346,33 @@ const BreakdownCount = styled.span`
   white-space: nowrap;
 `;
 
+function formatTargetProcessLabels(include?: string[]): string[] {
+  if (!include || include.length === 0) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const raw of include) {
+    if (!raw) {
+      continue;
+    }
+    const clean = raw.includes('\\')
+      ? raw.substring(raw.lastIndexOf('\\') + 1)
+      : raw;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    labels.push(clean);
+  }
+  return labels;
+}
+
 // Common button properties
 type BaseButton = {
   text: React.ReactNode;
-  onClick?: () => void;  // Optional for both modes (href still navigates, onClick for side effects)
+  onClick?: () => void;
   testId?: string;
   badge?: {
     tooltip?: string;
@@ -272,7 +389,7 @@ type ButtonAction =
       confirmCancelText?: string;
       confirmIsDanger?: boolean;
     }
-  | { type: 'action' };  // Simple onClick without confirmation
+  | { type: 'action' };
 
 type ModCardButton = BaseButton & ButtonAction;
 
@@ -281,14 +398,10 @@ interface Props {
   ribbonText?: string;
   title: string;
   isLocal?: boolean;
-  // A mod waiting for review, which nobody has reviewed: marked as such, and
-  // with no reviews to open.
   isExternal?: boolean;
   description?: string;
   modMetadata?: ModMetadata;
   repositoryDetails?: RepositoryDetails;
-  // The revision an external entry lists, which its flag is read for in place
-  // of the version: two revisions can carry one version label.
   listedRevision?: string;
   buttons: ModCardButton[];
   switch?: {
@@ -297,16 +410,19 @@ interface Props {
     disabled?: boolean;
     onChange: (checked: boolean) => void;
   };
-  // Absent, the card carries no checkbox and is laid out exactly as it is
-  // without this prop at all - which is what every caller that does not select
-  // gets. Clicking the card body is deliberately not a second way to toggle: the
-  // body already carries Details, Remove and the enable switch, so a click that
-  // sometimes selects and sometimes acts is one the user cannot predict.
   selection?: {
     checked: boolean;
-    // shiftKey comes from the checkbox's native event, for the range select.
     onChange: (checked: boolean, shiftKey: boolean) => void;
-    // The accessible name, composed by the caller from the mod's name.
+    label: string;
+  };
+  favorite?: {
+    active: boolean;
+    onToggle: () => void;
+    label: string;
+  };
+  targetProcesses?: string[];
+  quickSettingsAction?: {
+    onClick: () => void;
     label: string;
   };
 }
@@ -314,32 +430,33 @@ interface Props {
 function ModCard(props: Props) {
   const { t } = useTranslation();
 
-  // Derive stats from repositoryDetails if available. The reviews count is
-  // absent from a catalog that predates it, and the footer then draws nothing
-  // for it - not a zero, which would say every mod is unreviewed.
-  const stats = props.repositoryDetails ? {
-    reviews: props.repositoryDetails.reviews,
-    users: props.repositoryDetails.users,
-    rating: props.repositoryDetails.rating,
-    ratingBreakdown: props.repositoryDetails.ratingBreakdown,
-  } : null;
+  const stats = props.repositoryDetails
+    ? {
+        reviews: props.repositoryDetails.reviews,
+        users: props.repositoryDetails.users,
+        rating: props.repositoryDetails.rating,
+        ratingBreakdown: props.repositoryDetails.ratingBreakdown,
+      }
+    : null;
   const reviews = stats?.reviews;
 
-  // An entry that flags the version it lists says so on the ribbon, over
-  // whatever else it would say: that version cannot be installed or updated to,
-  // which outweighs the mod's state on the machine.
   const nukedReason = catalogNukedReason(
     props.repositoryDetails,
     props.isExternal ? props.listedRevision : props.modMetadata?.version
   );
   const ribbonText = nukedReason ? t('mod.nuked.badge') : props.ribbonText;
 
+  const processLabels = formatTargetProcessLabels(
+    props.targetProcesses ?? props.modMetadata?.include
+  );
+  const visibleProcesses = processLabels.slice(0, 2);
+  const hiddenProcessCount = processLabels.length - visibleProcesses.length;
+
   const renderRatingTooltip = () => {
     if (!stats) {
       return t('mod.notRated');
     }
 
-    // Calculate total users for percentage
     const totalUsers = stats.ratingBreakdown.reduce(
       (sum, count) => sum + count,
       0
@@ -375,8 +492,6 @@ function ModCard(props: Props) {
     );
   };
 
-  // Where there are reviews, the count opens them, as the popover's "Show more"
-  // does.
   const renderReviewsCount = (count: number, openModal: () => void) => {
     const segment = (
       <StatSegment data-testid="mod-card-reviews">
@@ -413,7 +528,10 @@ function ModCard(props: Props) {
       <ModCardRibbon
         text={
           nukedReason ? (
-            <Tooltip title={<NukedReason reason={nukedReason} />} placement="bottom">
+            <Tooltip
+              title={<NukedReason reason={nukedReason} />}
+              placement="bottom"
+            >
               <span data-testid="mod-card-nuked">{ribbonText}</span>
             </Tooltip>
           ) : (
@@ -423,7 +541,11 @@ function ModCard(props: Props) {
         color={nukedReason ? 'red' : undefined}
         $hidden={!ribbonText}
       >
-        <ModCardWrapperInner size="small">
+        <ModCardWrapperInner
+          size="small"
+          $hasSwitch={!!props.switch}
+          $statusActive={!!props.switch?.checked}
+        >
           <Card.Meta
             title={
               <>
@@ -459,6 +581,20 @@ function ModCard(props: Props) {
                       />
                     </Tooltip>
                   )}
+                  {props.favorite && (
+                    <Tooltip title={props.favorite.label} placement="bottom">
+                      <FavoriteButton
+                        type="button"
+                        $active={props.favorite.active}
+                        aria-label={props.favorite.label}
+                        aria-pressed={props.favorite.active}
+                        data-testid="mod-card-favorite"
+                        onClick={props.favorite.onToggle}
+                      >
+                        <FontAwesomeIcon icon={faStar} />
+                      </FavoriteButton>
+                    </Tooltip>
+                  )}
                   {ribbonText && (
                     <ModCardTitleRibbonContent>
                       {ribbonText}
@@ -476,9 +612,27 @@ function ModCard(props: Props) {
             }
             description={props.description || <i>{t('mod.noDescription')}</i>}
           />
+          {visibleProcesses.length > 0 && (
+            <ProcessChipsRow data-testid="mod-card-processes">
+              {visibleProcesses.map((proc) => (
+                <ProcessChip key={proc}>
+                  {proc === '*'
+                    ? t('modDetails.header.processes.all')
+                    : proc}
+                </ProcessChip>
+              ))}
+              {hiddenProcessCount > 0 && (
+                <Tooltip
+                  title={processLabels.join(', ')}
+                  placement="bottom"
+                >
+                  <ProcessChip>+{hiddenProcessCount}</ProcessChip>
+                </Tooltip>
+              )}
+            </ProcessChipsRow>
+          )}
           <ModCardActionsContainer>
             {props.buttons.map((button, i) => {
-              // Render button based on action type
               let buttonElement: React.ReactNode;
 
               switch (button.type) {
@@ -487,6 +641,7 @@ function ModCard(props: Props) {
                     <ButtonLink
                       key={i}
                       type="default"
+                      size="small"
                       ghost
                       to={button.href}
                       data-testid={button.testId}
@@ -508,7 +663,12 @@ function ModCard(props: Props) {
                       okButtonProps={{ danger: button.confirmIsDanger }}
                       onConfirm={() => button.onClick?.()}
                     >
-                      <Button type="default" ghost data-testid={button.testId}>
+                      <Button
+                        type="default"
+                        size="small"
+                        ghost
+                        data-testid={button.testId}
+                      >
                         {button.text}
                       </Button>
                     </PopconfirmModal>
@@ -520,6 +680,7 @@ function ModCard(props: Props) {
                     <Button
                       key={i}
                       type="default"
+                      size="small"
                       ghost
                       data-testid={button.testId}
                       onClick={button.onClick}
@@ -530,7 +691,6 @@ function ModCard(props: Props) {
                   break;
               }
 
-              // Wrap in badge if needed
               if (button.badge) {
                 return (
                   <Badge
@@ -546,9 +706,27 @@ function ModCard(props: Props) {
 
               return buttonElement;
             })}
+            {props.quickSettingsAction && (
+              <Tooltip
+                title={props.quickSettingsAction.label}
+                placement="bottom"
+              >
+                <QuickSettingsButton
+                  type="default"
+                  size="small"
+                  ghost
+                  aria-label={props.quickSettingsAction.label}
+                  data-testid="mod-card-quick-settings"
+                  onClick={props.quickSettingsAction.onClick}
+                >
+                  <FontAwesomeIcon icon={faSliders} />
+                </QuickSettingsButton>
+              </Tooltip>
+            )}
             {props.switch && (
               <Tooltip title={props.switch.title} placement="bottom">
                 <Switch
+                  size="small"
                   checked={props.switch.checked}
                   disabled={props.switch.disabled}
                   data-testid="mod-card-switch"

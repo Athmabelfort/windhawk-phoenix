@@ -151,3 +151,19 @@ export function listenDeepLink(
     handler(event.payload);
   });
 }
+
+// Best-effort sync of custom theme preset colors to the native Tauri window
+// frame (DWM titlebar/border and window/webview background). Silently ignored
+// when running outside Tauri or against an older host without the command.
+export function syncNativeWindowAppearance(appearance: {
+  background: string;
+  frameActive: string;
+  frameInactive: string;
+  dark: boolean;
+}): void {
+  const invoke = window.__TAURI__?.core.invoke;
+  if (!invoke) {
+    return;
+  }
+  void invoke('wh_set_window_appearance', appearance).catch(() => undefined);
+}

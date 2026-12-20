@@ -115,38 +115,28 @@ struct Theme {
 
 impl Theme {
     /// `(foreground, background, border)` for the theme.
+    /// Aligned with the Obsidian Minimal dark preset and Slate Light light preset.
     fn palette(&self) -> (&'static str, &'static str, &'static str) {
         if self.dark {
-            ("#cccccc", "#1e1e1e", "#454545")
+            ("#e6e9ef", "#0f1115", "#262b36")
         } else {
-            ("#1f1f1f", "#ffffff", "#cecece")
+            ("#0f172a", "#f4f6f9", "#cbd5e1")
         }
     }
 
     /// The DWM frame colors `(caption background, caption text, border)` as
-    /// `COLORREF`s for the given focus state. The caption and border share one frame
-    /// color - the elevated surface gray in dark, the window border gray in light - so
-    /// the title bar reads as part of the window edge rather than a filled bar in the
-    /// editor background.
-    ///
-    /// Active uses the foreground over the active frame gray. Inactive matches VSCode's
-    /// unfocused title bar: a dimmer frame - receded toward the editor background in both
-    /// themes (darker in dark, lighter in light) - and a dimmed caption text. DWM keeps a
-    /// single set of frame colors regardless of focus, so the caller re-pushes these on
-    /// each focus transition. The inactive text is VSCode's `titleBar.inactiveForeground`,
-    /// the foreground at 60% alpha, flattened over the inactive frame, since
-    /// `DWMWA_TEXT_COLOR` is an opaque `COLORREF`: dark `rgba(204,204,204,0.6)` over
-    /// `#323233` -> `#8e8e8f`, light `rgba(31,31,31,0.6)` over `#dedede` -> `#6b6b6b`.
+    /// `COLORREF`s for the given focus state, matched to Obsidian Minimal (dark)
+    /// and Slate Light (light).
     fn frame_colors(&self, active: bool) -> (COLORREF, COLORREF, COLORREF) {
         if active {
             let (fg, ..) = self.palette();
-            let frame = colorref(if self.dark { "#3c3c3c" } else { "#cecece" });
+            let frame = colorref(if self.dark { "#161920" } else { "#e6eaf0" });
             (frame, colorref(fg), frame)
         } else {
             let (frame, text) = if self.dark {
-                ("#323233", "#8e8e8f")
+                ("#0f1115", "#8b93a3")
             } else {
-                ("#dedede", "#6b6b6b")
+                ("#eef1f6", "#64748b")
             };
             (colorref(frame), colorref(text), colorref(frame))
         }
@@ -282,9 +272,81 @@ pub fn theme_init_script(dark: bool) -> String {
 /// app comes up.
 pub const fn page_background(dark: bool) -> (u8, u8, u8) {
     if dark {
-        (0x1e, 0x1e, 0x1e)
+        (0x0f, 0x11, 0x15)
     } else {
-        (0xf5, 0xf5, 0xf5)
+        (0xf4, 0xf6, 0xf9)
+    }
+}
+
+/// Custom window frame & background palette pushed at runtime when the front-end
+/// switches between customizable visual presets (Obsidian Minimal, Midnight Glass,
+/// Classic Dark, Slate Light).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CustomWindowAppearance {
+    pub background: (u8, u8, u8),
+    pub frame_active: COLORREF,
+    pub frame_inactive: COLORREF,
+    pub dark: bool,
+}
+
+impl CustomWindowAppearance {
+    /// Parse `#rrggbb` hex strings from the front-end into native RGB/COLORREF values.
+    pub fn from_hex(
+        background: &str,
+        frame_active: &str,
+        frame_inactive: &str,
+        dark: bool,
+    ) -> Option<Self> {
+        let bg = parse_hex_rgb(background)?;
+        let active = parse_hex_colorref(frame_active)?;
+        let inactive = parse_hex_colorref(frame_inactive)?;
+        Some(Self {
+            background: bg,
+            frame_active: active,
+            frame_inactive: inactive,
+            dark,
+        })
+    }
+}
+
+/// Apply a custom preset's background and DWM titlebar/border colors to the main window.
+pub fn apply_custom_appearance(
+    window: &WebviewWindow,
+    appearance: CustomWindowAppearance,
+    active: bool,
+) {
+    let (r, g, b) = appearance.background;
+    let _ = window.set_background_color(Some(Color(r, g, b, 255)));
+    apply_custom_frame_focus(window, appearance, active);
+}
+
+/// Re-push a custom preset's active/inactive DWM frame colors on activation changes.
+pub fn apply_custom_frame_focus(
+    window: &WebviewWindow,
+    appearance: CustomWindowAppearance,
+    active: bool,
+) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let frame = if active {
+        appearance.frame_active
+    } else {
+        appearance.frame_inactive
+    };
+    let text = if active {
+        colorref(if appearance.dark { "#e6e9ef" } else { "#0f172a" })
+    } else {
+        colorref(if appearance.dark { "#8b93a3" } else { "#64748b" })
+    };
+    let dark = i32::from(appearance.dark);
+    // SAFETY: `hwnd` is the live main window handle from Tauri, and each attribute
+    // points to a stack-local 4-byte Win32 BOOL/COLORREF matching DWM expectations.
+    unsafe {
+        set_dwm_attribute(hwnd.0, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark);
+        set_dwm_attribute(hwnd.0, DWMWA_CAPTION_COLOR, &frame);
+        set_dwm_attribute(hwnd.0, DWMWA_TEXT_COLOR, &text);
+        set_dwm_attribute(hwnd.0, DWMWA_BORDER_COLOR, &frame);
     }
 }
 
@@ -622,13 +684,29 @@ fn set_window_icon(hwnd: HWND, which: u32, cx: i32, cy: i32) {
     }
 }
 
+/// Parse a `#rrggbb` string into `(r, g, b)` safely without panicking.
+fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
+    let bytes = hex.as_bytes();
+    if bytes.len() != 7 || bytes[0] != b'#' {
+        return None;
+    }
+    let r = u8::from_str_radix(&hex[1..3], 16).ok()?;
+    let g = u8::from_str_radix(&hex[3..5], 16).ok()?;
+    let b = u8::from_str_radix(&hex[5..7], 16).ok()?;
+    Some((r, g, b))
+}
+
+/// Parse a `#rrggbb` string into a Win32 `COLORREF` (`0x00bbggrr`) safely.
+fn parse_hex_colorref(hex: &str) -> Option<COLORREF> {
+    let (r, g, b) = parse_hex_rgb(hex)?;
+    Some(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16))
+}
+
 /// A `#rrggbb` palette literal as a Win32 `COLORREF` (`0x00bbggrr`).
 fn colorref(hex: &str) -> COLORREF {
     // Each literal is one of our own `#rrggbb` strings, so every component parses.
     #[allow(clippy::expect_used)]
-    let component =
-        |i: usize| u32::from_str_radix(&hex[i..i + 2], 16).expect("palette color is #rrggbb");
-    component(1) | (component(3) << 8) | (component(5) << 16)
+    parse_hex_colorref(hex).expect("palette color is #rrggbb")
 }
 
 /// The custom overlay scrollbar (`scrollbar.js`), returned to `run` (`lib.rs`), which
@@ -1641,43 +1719,43 @@ mod tests {
 
     #[test]
     fn background_color_is_the_opaque_page_background() {
-        // The front-end's own page color in each theme, opaque - not the palette's
-        // editor background, which the log pane (not the page) is drawn on.
-        assert_eq!(theme_background_color(true), Color(0x1e, 0x1e, 0x1e, 255));
-        assert_eq!(theme_background_color(false), Color(0xf5, 0xf5, 0xf5, 255));
+        // The front-end's own page color in each theme (Obsidian Minimal / Slate Light), opaque.
+        assert_eq!(theme_background_color(true), Color(0x0f, 0x11, 0x15, 255));
+        assert_eq!(theme_background_color(false), Color(0xf4, 0xf6, 0xf9, 255));
     }
 
     #[test]
     fn colorref_packs_rgb_into_dwm_bgr_order() {
         // #102030 -> r=0x10 g=0x20 b=0x30 -> COLORREF 0x00bbggrr.
         assert_eq!(colorref("#102030"), 0x0030_2010);
+        assert!(parse_hex_colorref("not-a-color").is_none());
     }
 
     #[test]
     fn frame_colors_use_one_frame_gray_for_caption_and_border() {
-        // active dark frame #3c3c3c (caption + border), text = fg #cccccc.
+        // active dark frame #161920 (caption + border), text = fg #e6e9ef.
         assert_eq!(
             Theme { dark: true }.frame_colors(true),
-            (0x003c_3c3c, 0x00cc_cccc, 0x003c_3c3c)
+            (0x0020_1916, 0x00ef_e9e6, 0x0020_1916)
         );
-        // active light frame #cecece (caption + border), text = fg #1f1f1f.
+        // active light frame #e6eaf0 (caption + border), text = fg #0f172a.
         assert_eq!(
             Theme { dark: false }.frame_colors(true),
-            (0x00ce_cece, 0x001f_1f1f, 0x00ce_cece)
+            (0x00f0_eae6, 0x002a_170f, 0x00f0_eae6)
         );
     }
 
     #[test]
     fn inactive_frame_colors_dim_the_unfocused_window() {
-        // dark inactive: frame #323233, text rgba(204,204,204,0.6) over it = #8e8e8f.
+        // dark inactive: frame #0f1115, text #8b93a3.
         assert_eq!(
             Theme { dark: true }.frame_colors(false),
-            (0x0033_3232, 0x008f_8e8e, 0x0033_3232)
+            (0x0015_110f, 0x00a3_938b, 0x0015_110f)
         );
-        // light inactive: frame #dedede, text rgba(31,31,31,0.6) over it = #6b6b6b.
+        // light inactive: frame #eef1f6, text #64748b.
         assert_eq!(
             Theme { dark: false }.frame_colors(false),
-            (0x00de_dede, 0x006b_6b6b, 0x00de_dede)
+            (0x00f6_f1ee, 0x008b_7464, 0x00f6_f1ee)
         );
     }
 
