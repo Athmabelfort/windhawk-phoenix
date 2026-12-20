@@ -1,11 +1,19 @@
-// Visual theme presets and customizable appearance definitions for Windhawk UI.
-// Built to keep Obsidian Minimal as the refined, minimalist modern-dark default
-// while letting users switch surface styles, accent colors, and subtle glass
-// elevation effects without breaking the IPC contract or Windows High Contrast.
+// Visual theme presets and customizable appearance definitions for Windhawk Phoenix.
+// Keeps Obsidian Minimal as the refined, minimalist modern-dark default while
+// providing signature Phoenix Ember, Midnight Glass, Nord Frost, AMOLED Black,
+// Classic Dark, and Slate Light presets, UI density, accent swatches, and
+// portable JSON theme import/export.
 
-export type DarkThemePresetId = 'obsidian' | 'midnight' | 'classic-dark';
+export type DarkThemePresetId =
+  | 'obsidian'
+  | 'phoenix-ember'
+  | 'midnight'
+  | 'nord'
+  | 'amoled'
+  | 'classic-dark';
 export type LightThemePresetId = 'slate-light';
 export type ThemePresetId = DarkThemePresetId | LightThemePresetId;
+export type UiDensity = 'comfortable' | 'compact';
 
 export interface AccentColorPreset {
   id: string;
@@ -69,6 +77,7 @@ export interface ThemePreset {
 export const DEFAULT_DARK_PRESET: DarkThemePresetId = 'obsidian';
 export const DEFAULT_LIGHT_PRESET: LightThemePresetId = 'slate-light';
 export const DEFAULT_ACCENT_COLOR = '#6366f1';
+export const DEFAULT_UI_DENSITY: UiDensity = 'comfortable';
 
 export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
   {
@@ -76,6 +85,12 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     hex: '#6366f1',
     labelKey: 'settings.appearance.accents.indigo',
     defaultLabel: 'Indigo',
+  },
+  {
+    id: 'ember',
+    hex: '#f97316',
+    labelKey: 'settings.appearance.accents.ember',
+    defaultLabel: 'Phoenix Ember',
   },
   {
     id: 'blue',
@@ -164,6 +179,54 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
       frameInactive: '#0f1115',
     },
   },
+  'phoenix-ember': {
+    id: 'phoenix-ember',
+    kind: 'dark',
+    labelKey: 'settings.appearance.presets.phoenixEmber.title',
+    defaultLabel: 'Phoenix Ember',
+    descriptionKey: 'settings.appearance.presets.phoenixEmber.description',
+    defaultDescription: 'Warm carbon minimalism with subtle ember glow and crisp contrast.',
+    defaultAccent: '#f97316',
+    preview: {
+      bg: '#121011',
+      card: '#1a1718',
+      border: '#33292a',
+      text: '#f2ece9',
+      accent: '#f97316',
+    },
+    surface: {
+      pageBg: '#121011',
+      cardBg: '#1a1718',
+      cardBgGlass: 'rgba(26, 23, 24, 0.82)',
+      cardBgHover: '#211d1f',
+      elevatedBg: '#231e20',
+      headerBg: 'rgba(18, 16, 17, 0.8)',
+      border: 'rgba(251, 146, 60, 0.12)',
+      borderStrong: 'rgba(251, 146, 60, 0.22)',
+      borderHover: 'rgba(251, 146, 60, 0.32)',
+      borderFaint: 'rgba(255, 237, 213, 0.14)',
+      divider: 'rgba(255, 237, 213, 0.09)',
+      text: '#f2ece9',
+      textSecondary: '#b2a6a0',
+      textMuted: '#827670',
+      logoColor: '#fff7ed',
+      logoColorHover: '#ffffff',
+      floatBg: '#2a2426',
+      chipBg: 'rgba(251, 146, 60, 0.11)',
+      inlineCodeBg: 'rgba(255, 237, 213, 0.08)',
+      hoverBg: 'rgba(251, 146, 60, 0.1)',
+      trackBg: 'rgba(255, 237, 213, 0.09)',
+      skeletonBase: 'rgba(255, 237, 213, 0.07)',
+      editorFg: '#ede5e0',
+      sidebarFallback: '#161314',
+      cardShadow: '0 2px 10px rgba(0, 0, 0, 0.28)',
+      cardShadowHover: '0 8px 26px rgba(20, 8, 4, 0.45)',
+      stuckShadow: '0 4px 16px rgba(0, 0, 0, 0.4)',
+      surfaceBlur: '12px',
+      frameActive: '#1a1718',
+      frameInactive: '#121011',
+    },
+  },
   midnight: {
     id: 'midnight',
     kind: 'dark',
@@ -210,6 +273,102 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
       surfaceBlur: '14px',
       frameActive: '#121928',
       frameInactive: '#0b0f19',
+    },
+  },
+  nord: {
+    id: 'nord',
+    kind: 'dark',
+    labelKey: 'settings.appearance.presets.nord.title',
+    defaultLabel: 'Nord Frost',
+    descriptionKey: 'settings.appearance.presets.nord.description',
+    defaultDescription: 'Calm arctic blue-gray palette inspired by Polar Night and Frost.',
+    defaultAccent: '#06b6d4',
+    preview: {
+      bg: '#242933',
+      card: '#2e3440',
+      border: '#434c5e',
+      text: '#eceff4',
+      accent: '#88c0d0',
+    },
+    surface: {
+      pageBg: '#242933',
+      cardBg: '#2e3440',
+      cardBgGlass: 'rgba(46, 52, 64, 0.84)',
+      cardBgHover: '#353c4a',
+      elevatedBg: '#3b4252',
+      headerBg: 'rgba(36, 41, 51, 0.82)',
+      border: 'rgba(216, 222, 233, 0.11)',
+      borderStrong: 'rgba(216, 222, 233, 0.19)',
+      borderHover: 'rgba(136, 192, 208, 0.36)',
+      borderFaint: 'rgba(216, 222, 233, 0.14)',
+      divider: 'rgba(216, 222, 233, 0.1)',
+      text: '#eceff4',
+      textSecondary: '#c0cad9',
+      textMuted: '#8893a6',
+      logoColor: '#eceff4',
+      logoColorHover: '#ffffff',
+      floatBg: '#434c5e',
+      chipBg: 'rgba(216, 222, 233, 0.1)',
+      inlineCodeBg: 'rgba(216, 222, 233, 0.09)',
+      hoverBg: 'rgba(216, 222, 233, 0.09)',
+      trackBg: 'rgba(216, 222, 233, 0.1)',
+      skeletonBase: 'rgba(216, 222, 233, 0.08)',
+      editorFg: '#d8dee9',
+      sidebarFallback: '#282e39',
+      cardShadow: '0 2px 8px rgba(15, 19, 26, 0.25)',
+      cardShadowHover: '0 8px 22px rgba(15, 19, 26, 0.38)',
+      stuckShadow: '0 4px 14px rgba(15, 19, 26, 0.35)',
+      surfaceBlur: '10px',
+      frameActive: '#2e3440',
+      frameInactive: '#242933',
+    },
+  },
+  amoled: {
+    id: 'amoled',
+    kind: 'dark',
+    labelKey: 'settings.appearance.presets.amoled.title',
+    defaultLabel: 'AMOLED Black',
+    descriptionKey: 'settings.appearance.presets.amoled.description',
+    defaultDescription: 'True pitch-black canvas with razor-sharp hairline surfaces for OLED.',
+    defaultAccent: '#8b5cf6',
+    preview: {
+      bg: '#000000',
+      card: '#0c0e12',
+      border: '#20242d',
+      text: '#f5f7fa',
+      accent: '#8b5cf6',
+    },
+    surface: {
+      pageBg: '#000000',
+      cardBg: '#0b0d11',
+      cardBgGlass: 'rgba(11, 13, 17, 0.88)',
+      cardBgHover: '#11141a',
+      elevatedBg: '#12151c',
+      headerBg: 'rgba(0, 0, 0, 0.86)',
+      border: 'rgba(255, 255, 255, 0.1)',
+      borderStrong: 'rgba(255, 255, 255, 0.18)',
+      borderHover: 'rgba(255, 255, 255, 0.26)',
+      borderFaint: 'rgba(255, 255, 255, 0.14)',
+      divider: 'rgba(255, 255, 255, 0.09)',
+      text: '#f5f7fa',
+      textSecondary: '#9ca3af',
+      textMuted: '#6b7280',
+      logoColor: '#ffffff',
+      logoColorHover: '#ffffff',
+      floatBg: '#181c24',
+      chipBg: 'rgba(255, 255, 255, 0.08)',
+      inlineCodeBg: 'rgba(255, 255, 255, 0.08)',
+      hoverBg: 'rgba(255, 255, 255, 0.08)',
+      trackBg: 'rgba(255, 255, 255, 0.09)',
+      skeletonBase: 'rgba(255, 255, 255, 0.07)',
+      editorFg: '#e5e7eb',
+      sidebarFallback: '#050608',
+      cardShadow: '0 1px 4px rgba(0, 0, 0, 0.6)',
+      cardShadowHover: '0 6px 20px rgba(0, 0, 0, 0.8)',
+      stuckShadow: '0 4px 16px rgba(0, 0, 0, 0.75)',
+      surfaceBlur: '8px',
+      frameActive: '#0b0d11',
+      frameInactive: '#000000',
     },
   },
   'classic-dark': {
@@ -301,7 +460,8 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
       skeletonBase: 'rgba(15, 23, 42, 0.06)',
       editorFg: '#1e293b',
       sidebarFallback: '#eceff4',
-      cardShadow: '0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)',
+      cardShadow:
+        '0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)',
       cardShadowHover: '0 8px 20px rgba(15, 23, 42, 0.09)',
       stuckShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
       surfaceBlur: '10px',
@@ -313,29 +473,41 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
 
 export const THEME_PRESET_LIST: readonly ThemePreset[] = [
   THEME_PRESETS.obsidian,
+  THEME_PRESETS['phoenix-ember'],
   THEME_PRESETS.midnight,
+  THEME_PRESETS.nord,
+  THEME_PRESETS.amoled,
   THEME_PRESETS['classic-dark'],
   THEME_PRESETS['slate-light'],
 ];
 
-export function isThemePresetId(value: unknown): value is ThemePresetId {
+export function isDarkThemePresetId(value: unknown): value is DarkThemePresetId {
   return (
     value === 'obsidian' ||
+    value === 'phoenix-ember' ||
     value === 'midnight' ||
-    value === 'classic-dark' ||
-    value === 'slate-light'
+    value === 'nord' ||
+    value === 'amoled' ||
+    value === 'classic-dark'
   );
 }
 
-export function isDarkThemePresetId(value: unknown): value is DarkThemePresetId {
-  return value === 'obsidian' || value === 'midnight' || value === 'classic-dark';
+export function isThemePresetId(value: unknown): value is ThemePresetId {
+  return isDarkThemePresetId(value) || value === 'slate-light';
+}
+
+export function isUiDensity(value: unknown): value is UiDensity {
+  return value === 'comfortable' || value === 'compact';
 }
 
 export function isValidHexColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
 }
 
-export function normalizeHexColor(value: unknown, fallback = DEFAULT_ACCENT_COLOR): string {
+export function normalizeHexColor(
+  value: unknown,
+  fallback = DEFAULT_ACCENT_COLOR
+): string {
   if (isValidHexColor(value)) {
     return value.toLowerCase();
   }
@@ -368,4 +540,57 @@ export function resolveActivePreset(
     return THEME_PRESETS[DEFAULT_LIGHT_PRESET];
   }
   return THEME_PRESETS[darkPreset] ?? THEME_PRESETS[DEFAULT_DARK_PRESET];
+}
+
+export interface PortableThemePayload {
+  schema: 'windhawk-phoenix-theme-v1';
+  mode: 'dark' | 'light' | 'auto';
+  darkPreset: DarkThemePresetId;
+  accentColor: string;
+  subtleEffects: boolean;
+  density: UiDensity;
+}
+
+export function serializeThemePayload(payload: PortableThemePayload): string {
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseThemePayload(raw: string): PortableThemePayload | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    const mode =
+      obj['mode'] === 'dark' || obj['mode'] === 'light' || obj['mode'] === 'auto'
+        ? obj['mode']
+        : null;
+    const darkPreset = isDarkThemePresetId(obj['darkPreset'])
+      ? obj['darkPreset']
+      : null;
+    const accentColor = isValidHexColor(obj['accentColor'])
+      ? obj['accentColor'].toLowerCase()
+      : null;
+    const subtleEffects =
+      typeof obj['subtleEffects'] === 'boolean' ? obj['subtleEffects'] : true;
+    const density = isUiDensity(obj['density'])
+      ? obj['density']
+      : DEFAULT_UI_DENSITY;
+
+    if (!mode && !darkPreset && !accentColor) {
+      return null;
+    }
+
+    return {
+      schema: 'windhawk-phoenix-theme-v1',
+      mode: mode ?? 'dark',
+      darkPreset: darkPreset ?? DEFAULT_DARK_PRESET,
+      accentColor: accentColor ?? DEFAULT_ACCENT_COLOR,
+      subtleEffects,
+      density,
+    };
+  } catch {
+    return null;
+  }
 }

@@ -74,7 +74,7 @@ const ModCardWrapperInner = styled(Card)<{
 
   > .ant-card-body {
     height: 100%;
-    padding: 16px;
+    padding: var(--whui-card-padding, 16px);
     display: flex;
     flex-direction: column;
 
@@ -250,8 +250,8 @@ const ProcessChip = styled.span`
 const ModCardActionsContainer = styled.div`
   display: flex;
   align-items: center;
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: var(--whui-card-actions-gap, 16px);
+  padding-top: 10px;
   border-top: 1px solid var(--whui-divider);
   text-align: end;
   gap: 8px;

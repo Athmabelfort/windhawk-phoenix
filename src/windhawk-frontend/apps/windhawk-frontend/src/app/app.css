@@ -54,6 +54,29 @@ body[data-theme='dark'][data-preset='obsidian'][data-surface-effects='on'] {
   background-attachment: fixed;
 }
 
+body[data-theme='dark'][data-preset='phoenix-ember'][data-surface-effects='on'] {
+  background-image: radial-gradient(
+      950px circle at 22% -15%,
+      rgba(249, 115, 22, 0.14),
+      transparent 55%
+    ),
+    radial-gradient(
+      760px circle at 82% -8%,
+      rgba(234, 88, 12, 0.08),
+      transparent 48%
+    );
+  background-attachment: fixed;
+}
+
+body[data-theme='dark'][data-preset='nord'][data-surface-effects='on'] {
+  background-image: radial-gradient(
+    1050px circle at 50% -16%,
+    rgba(136, 192, 208, 0.11),
+    transparent 52%
+  );
+  background-attachment: fixed;
+}
+
 @media (prefers-reduced-motion: reduce) {
   body,
   a {

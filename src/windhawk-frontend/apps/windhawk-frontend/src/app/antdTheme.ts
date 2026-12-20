@@ -5,11 +5,13 @@ import type { ResolvedTheme } from './theme';
 import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_DARK_PRESET,
+  DEFAULT_UI_DENSITY,
   normalizeHexColor,
   resolveActivePreset,
   shiftHexBrightness,
   type DarkThemePresetId,
   type ThemePreset,
+  type UiDensity,
   withHexAlpha,
 } from './themePresets';
 
@@ -30,12 +32,14 @@ export interface ThemeAppearanceConfig {
   darkPreset: DarkThemePresetId;
   accentColor: string;
   subtleEffects: boolean;
+  density: UiDensity;
 }
 
 export const DEFAULT_APPEARANCE_CONFIG: ThemeAppearanceConfig = {
   darkPreset: DEFAULT_DARK_PRESET,
   accentColor: DEFAULT_ACCENT_COLOR,
   subtleEffects: true,
+  density: DEFAULT_UI_DENSITY,
 };
 
 function buildAntdThemeForPreset(
@@ -256,8 +260,13 @@ export function themeVariables(
     ? surface.cardBgGlass
     : surface.cardBg;
   const blurValue = appearance.subtleEffects ? surface.surfaceBlur : '0px';
+  const compact = appearance.density === 'compact';
 
   return {
+    '--whui-card-padding': compact ? '12px' : '16px',
+    '--whui-grid-gap': compact ? '12px' : '20px',
+    '--whui-header-padding-y': compact ? '8px' : '12px',
+    '--whui-card-actions-gap': compact ? '10px' : '16px',
     '--whui-background-color': surface.pageBg,
     '--whui-text': surface.text,
     '--whui-text-secondary': surface.textSecondary,

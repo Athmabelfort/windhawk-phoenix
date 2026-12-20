@@ -23,41 +23,37 @@ import { syncNativeWindowAppearance } from './tauriApi';
 import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_DARK_PRESET,
+  DEFAULT_UI_DENSITY,
   isDarkThemePresetId,
+  isUiDensity,
   normalizeHexColor,
+  parseThemePayload,
   resolveActivePreset,
+  serializeThemePayload,
   THEME_PRESETS,
   type DarkThemePresetId,
+  type PortableThemePayload,
   type ThemePreset,
   type ThemePresetId,
+  type UiDensity,
 } from './themePresets';
 
-// AppTheme (the theme setting: an explicit choice, or 'auto' to follow the host's
-// light/dark preference - the VSCode theme in the webview, the OS elsewhere) is part of
-// the shared webview IPC contract; re-export it from the single source. 'auto' is
-// resolved to a concrete `ResolvedTheme` at the point of use.
 export type { AppTheme };
-
-// The concrete theme actually applied, after resolving 'auto'.
 export type ResolvedTheme = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'windhawk-theme';
 const DARK_PRESET_STORAGE_KEY = 'windhawk-theme-dark-preset';
 const ACCENT_STORAGE_KEY = 'windhawk-accent-color';
 const SUBTLE_EFFECTS_STORAGE_KEY = 'windhawk-subtle-effects';
+const DENSITY_STORAGE_KEY = 'windhawk-ui-density';
 
 declare const WEBPACK_IS_TAURI: boolean;
 declare const WEBPACK_IS_VSCODE: boolean;
 
-// In the VSCode webview the app follows the host theme out of the box, so 'auto'
-// is the default there; elsewhere it is the dark theme.
 const DEFAULT_THEME: AppTheme = WEBPACK_IS_VSCODE ? 'auto' : 'dark';
 
 declare global {
   interface Window {
-    // Set by the Tauri native shell's init script (the already-resolved,
-    // registry-backed theme) before the bundle runs, so the pre-render apply below
-    // avoids a flash. Absent on the VSCode/website builds, which use localStorage.
     __WH_INITIAL_THEME__?: string;
   }
 }
@@ -133,9 +129,16 @@ export function readStoredAppearance(): ThemeAppearanceConfig {
 
   const storedEffects = readStoredValue(SUBTLE_EFFECTS_STORAGE_KEY);
   const subtleEffects =
-    storedEffects === null ? DEFAULT_APPEARANCE_CONFIG.subtleEffects : storedEffects !== 'false';
+    storedEffects === null
+      ? DEFAULT_APPEARANCE_CONFIG.subtleEffects
+      : storedEffects !== 'false';
 
-  return { darkPreset, accentColor, subtleEffects };
+  const storedDensity = readStoredValue(DENSITY_STORAGE_KEY);
+  const density: UiDensity = isUiDensity(storedDensity)
+    ? storedDensity
+    : DEFAULT_UI_DENSITY;
+
+  return { darkPreset, accentColor, subtleEffects, density };
 }
 
 export function applyThemeToDocument(
@@ -156,23 +159,32 @@ export function applyThemeToDocument(
   if (document.body.dataset['surfaceEffects'] !== effectsValue) {
     document.body.dataset['surfaceEffects'] = effectsValue;
   }
+  if (document.body.dataset['density'] !== appearance.density) {
+    document.body.dataset['density'] = appearance.density;
+  }
 }
 
+const PRESET_DEFAULT_ACCENTS = new Set(
+  Object.values(THEME_PRESETS).map((p) => p.defaultAccent.toLowerCase())
+);
+
 type ThemeContextValue = {
-  // The setting (may be 'auto'); use this for the theme mode picker.
   theme: AppTheme;
-  // The concrete theme in effect (never 'auto').
   resolvedTheme: ResolvedTheme;
   setTheme: (theme: AppTheme) => void;
-  // Customizable visual appearance layer (presets, accent color, surface effects).
   darkPreset: DarkThemePresetId;
   activePreset: ThemePreset;
   accentColor: string;
   subtleEffects: boolean;
+  density: UiDensity;
   setPreset: (presetId: ThemePresetId) => void;
   setDarkPreset: (presetId: DarkThemePresetId) => void;
   setAccentColor: (hex: string) => void;
   setSubtleEffects: (enabled: boolean) => void;
+  setDensity: (density: UiDensity) => void;
+  exportThemeJson: () => string;
+  importThemeJson: (raw: string) => PortableThemePayload | null;
+  applyThemePayload: (payload: PortableThemePayload) => void;
   resetAppearance: () => void;
 };
 
@@ -184,10 +196,15 @@ const ThemeContext = createContext<ThemeContextValue>({
   activePreset: THEME_PRESETS[DEFAULT_DARK_PRESET],
   accentColor: DEFAULT_ACCENT_COLOR,
   subtleEffects: true,
+  density: DEFAULT_UI_DENSITY,
   setPreset: () => undefined,
   setDarkPreset: () => undefined,
   setAccentColor: () => undefined,
   setSubtleEffects: () => undefined,
+  setDensity: () => undefined,
+  exportThemeJson: () => '',
+  importThemeJson: () => null,
+  applyThemePayload: () => undefined,
   resetAppearance: () => undefined,
 });
 
@@ -230,7 +247,6 @@ export function ThemeProvider({
     return subscribeToHostThemeChanges(apply);
   }, [theme, appearance]);
 
-  // Keep the native Tauri window frame (DWM) in sync with custom dark/light presets.
   useEffect(() => {
     if (!WEBPACK_IS_TAURI) {
       return;
@@ -270,10 +286,21 @@ export function ThemeProvider({
       }
       if (targetPreset.kind === 'dark') {
         writeStoredValue(DARK_PRESET_STORAGE_KEY, presetId);
-        setAppearance((prev) => ({
-          ...prev,
-          darkPreset: presetId as DarkThemePresetId,
-        }));
+        setAppearance((prev) => {
+          const nextAccent = PRESET_DEFAULT_ACCENTS.has(
+            prev.accentColor.toLowerCase()
+          )
+            ? targetPreset.defaultAccent
+            : prev.accentColor;
+          if (nextAccent !== prev.accentColor) {
+            writeStoredValue(ACCENT_STORAGE_KEY, nextAccent);
+          }
+          return {
+            ...prev,
+            darkPreset: presetId as DarkThemePresetId,
+            accentColor: nextAccent,
+          };
+        });
         setTheme('dark');
       } else {
         setTheme('light');
@@ -293,10 +320,59 @@ export function ThemeProvider({
     setAppearance((prev) => ({ ...prev, subtleEffects: enabled }));
   }, []);
 
+  const setDensity = useCallback((density: UiDensity) => {
+    writeStoredValue(DENSITY_STORAGE_KEY, density);
+    setAppearance((prev) => ({ ...prev, density }));
+  }, []);
+
+  const applyThemePayload = useCallback(
+    (payload: PortableThemePayload) => {
+      writeStoredValue(DARK_PRESET_STORAGE_KEY, payload.darkPreset);
+      writeStoredValue(ACCENT_STORAGE_KEY, payload.accentColor);
+      writeStoredValue(
+        SUBTLE_EFFECTS_STORAGE_KEY,
+        payload.subtleEffects ? 'true' : 'false'
+      );
+      writeStoredValue(DENSITY_STORAGE_KEY, payload.density);
+      setAppearance({
+        darkPreset: payload.darkPreset,
+        accentColor: payload.accentColor,
+        subtleEffects: payload.subtleEffects,
+        density: payload.density,
+      });
+      setTheme(payload.mode);
+    },
+    [setTheme]
+  );
+
+  const exportThemeJson = useCallback(() => {
+    return serializeThemePayload({
+      schema: 'windhawk-phoenix-theme-v1',
+      mode: theme,
+      darkPreset: appearance.darkPreset,
+      accentColor: appearance.accentColor,
+      subtleEffects: appearance.subtleEffects,
+      density: appearance.density,
+    });
+  }, [theme, appearance]);
+
+  const importThemeJson = useCallback(
+    (raw: string): PortableThemePayload | null => {
+      const parsed = parseThemePayload(raw);
+      if (!parsed) {
+        return null;
+      }
+      applyThemePayload(parsed);
+      return parsed;
+    },
+    [applyThemePayload]
+  );
+
   const resetAppearance = useCallback(() => {
     writeStoredValue(DARK_PRESET_STORAGE_KEY, DEFAULT_DARK_PRESET);
     writeStoredValue(ACCENT_STORAGE_KEY, DEFAULT_ACCENT_COLOR);
     writeStoredValue(SUBTLE_EFFECTS_STORAGE_KEY, 'true');
+    writeStoredValue(DENSITY_STORAGE_KEY, DEFAULT_UI_DENSITY);
     setAppearance(DEFAULT_APPEARANCE_CONFIG);
     setTheme(DEFAULT_THEME);
   }, [setTheme]);
@@ -315,10 +391,15 @@ export function ThemeProvider({
       activePreset,
       accentColor: appearance.accentColor,
       subtleEffects: appearance.subtleEffects,
+      density: appearance.density,
       setPreset,
       setDarkPreset,
       setAccentColor,
       setSubtleEffects,
+      setDensity,
+      exportThemeJson,
+      importThemeJson,
+      applyThemePayload,
       resetAppearance,
     }),
     [
@@ -329,10 +410,15 @@ export function ThemeProvider({
       activePreset,
       appearance.accentColor,
       appearance.subtleEffects,
+      appearance.density,
       setPreset,
       setDarkPreset,
       setAccentColor,
       setSubtleEffects,
+      setDensity,
+      exportThemeJson,
+      importThemeJson,
+      applyThemePayload,
       resetAppearance,
     ]
   );

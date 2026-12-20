@@ -3,14 +3,18 @@ import {
   ACCENT_COLOR_PRESETS,
   THEME_PRESET_LIST,
   type ThemePreset,
+  type UiDensity,
 } from '@app/themePresets';
 import {
   faCheck,
+  faCopy,
+  faFileImport,
   faPalette,
   faRotateLeft,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Button, Popover, Segmented, Switch, Tooltip } from 'antd';
+import { App, Button, Input, Modal, Popover, Segmented, Switch, Tooltip } from 'antd';
+import { useState } from 'react';
 import { HexColorPicker } from 'react-colorful';
 import { useTranslation } from 'react-i18next';
 import styled, { css } from 'styled-components';
@@ -18,9 +22,9 @@ import styled, { css } from 'styled-components';
 const Container = styled.div<{ $compact?: boolean }>`
   display: flex;
   flex-direction: column;
-  gap: ${({ $compact }) => ($compact ? '14px' : '18px')};
-  width: ${({ $compact }) => ($compact ? '310px' : '100%')};
-  max-width: ${({ $compact }) => ($compact ? '310px' : '560px')};
+  gap: ${({ $compact }) => ($compact ? '12px' : '18px')};
+  width: ${({ $compact }) => ($compact ? '332px' : '100%')};
+  max-width: ${({ $compact }) => ($compact ? '332px' : '640px')};
 `;
 
 const SectionBlock = styled.div`
@@ -43,10 +47,20 @@ const SectionLabel = styled.span`
   color: var(--whui-text-secondary);
 `;
 
-const PresetGrid = styled.div`
+const PresetGrid = styled.div<{ $compact?: boolean }>`
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    ${({ $compact }) => ($compact ? 2 : 3)},
+    minmax(0, 1fr)
+  );
   gap: 8px;
+  ${({ $compact }) =>
+    $compact &&
+    css`
+      max-height: 224px;
+      overflow-y: auto;
+      padding-inline-end: 2px;
+    `}
 `;
 
 const PresetButton = styled.button<{ $active: boolean }>`
@@ -83,7 +97,7 @@ const PresetThumb = styled.div<{
   $border: string;
 }>`
   position: relative;
-  height: 40px;
+  height: 38px;
   border-radius: 7px;
   padding: 6px;
   background: ${({ $bg }) => $bg};
@@ -124,7 +138,7 @@ const ThumbCards = styled.div`
 `;
 
 const ThumbMiniCard = styled.div<{ $card: string; $border: string }>`
-  height: 14px;
+  height: 13px;
   border-radius: 4px;
   background: ${({ $card }) => $card};
   border: 1px solid ${({ $border }) => $border};
@@ -163,12 +177,12 @@ const SwatchRow = styled.div`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 `;
 
 const SwatchButton = styled.button<{ $color: string; $active: boolean }>`
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   border: 2px solid transparent;
   background: ${({ $color }) => $color};
@@ -200,8 +214,8 @@ const SwatchButton = styled.button<{ $color: string; $active: boolean }>`
 `;
 
 const CustomColorTrigger = styled.button<{ $color: string; $active: boolean }>`
-  height: 26px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid
     ${({ $active }) =>
@@ -236,7 +250,7 @@ const EffectsRow = styled.div`
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 4px;
+  padding-top: 8px;
   border-top: 1px solid var(--whui-divider);
 `;
 
@@ -254,6 +268,14 @@ const EffectsTitle = styled.span`
 const EffectsHint = styled.span`
   font-size: 11px;
   color: var(--whui-text-muted);
+`;
+
+const PortabilityRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--whui-divider);
 `;
 
 const ColorPickerWrapper = styled.div`
@@ -274,21 +296,63 @@ export interface AppearanceControlsProps {
 
 export function AppearanceControls({ compact = false }: AppearanceControlsProps) {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const {
     theme,
     setTheme,
     activePreset,
     accentColor,
     subtleEffects,
+    density,
     setPreset,
     setAccentColor,
     setSubtleEffects,
+    setDensity,
+    exportThemeJson,
+    importThemeJson,
     resetAppearance,
   } = useTheme();
+
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
 
   const isCustomAccent = !ACCENT_COLOR_PRESETS.some(
     (preset) => preset.hex.toLowerCase() === accentColor.toLowerCase()
   );
+
+  const handleCopyTheme = async () => {
+    const json = exportThemeJson();
+    try {
+      await navigator.clipboard.writeText(json);
+      void message.success(
+        t('settings.appearance.exportCopied', {
+          defaultValue: 'Theme JSON copied to clipboard.',
+        })
+      );
+    } catch {
+      setImportJsonText(json);
+      setImportModalOpen(true);
+    }
+  };
+
+  const handleImportTheme = () => {
+    const parsed = importThemeJson(importJsonText);
+    if (!parsed) {
+      void message.error(
+        t('settings.appearance.importInvalid', {
+          defaultValue: 'Invalid theme JSON. Check the format and try again.',
+        })
+      );
+      return;
+    }
+    setImportModalOpen(false);
+    setImportJsonText('');
+    void message.success(
+      t('settings.appearance.importApplied', {
+        defaultValue: 'Theme imported successfully.',
+      })
+    );
+  };
 
   const renderPresetCard = (preset: ThemePreset) => {
     const isActive = activePreset.id === preset.id;
@@ -301,7 +365,10 @@ export function AppearanceControls({ compact = false }: AppearanceControlsProps)
         onClick={() => setPreset(preset.id)}
       >
         <PresetThumb $bg={preset.preview.bg} $border={preset.preview.border}>
-          <ThumbBar $accent={accentColor} $card={preset.preview.card} />
+          <ThumbBar
+            $accent={isActive ? accentColor : preset.preview.accent}
+            $card={preset.preview.card}
+          />
           <ThumbCards>
             <ThumbMiniCard
               $card={preset.preview.card}
@@ -362,7 +429,9 @@ export function AppearanceControls({ compact = false }: AppearanceControlsProps)
         <SectionLabel>
           {t('settings.appearance.presetLabel', { defaultValue: 'Theme style' })}
         </SectionLabel>
-        <PresetGrid>{THEME_PRESET_LIST.map(renderPresetCard)}</PresetGrid>
+        <PresetGrid $compact={compact}>
+          {THEME_PRESET_LIST.map(renderPresetCard)}
+        </PresetGrid>
       </SectionBlock>
 
       <SectionBlock>
@@ -413,6 +482,39 @@ export function AppearanceControls({ compact = false }: AppearanceControlsProps)
         </SwatchRow>
       </SectionBlock>
 
+      <SectionBlock>
+        <SectionLabel>
+          {t('settings.appearance.density.label', {
+            defaultValue: 'Interface density',
+          })}
+        </SectionLabel>
+        <Segmented
+          block={compact}
+          size="small"
+          value={density}
+          data-testid="appearance-density-segmented"
+          onChange={(value) => {
+            setDensity(value === 'compact' ? 'compact' : ('comfortable' as UiDensity));
+          }}
+          options={[
+            {
+              label: t('settings.appearance.density.comfortable', {
+                defaultValue: 'Comfortable',
+              }),
+              value: 'comfortable',
+              title: '',
+            },
+            {
+              label: t('settings.appearance.density.compact', {
+                defaultValue: 'Compact',
+              }),
+              value: 'compact',
+              title: '',
+            },
+          ]}
+        />
+      </SectionBlock>
+
       <EffectsRow>
         <EffectsLabelGroup>
           <EffectsTitle>
@@ -433,6 +535,52 @@ export function AppearanceControls({ compact = false }: AppearanceControlsProps)
           data-testid="appearance-subtle-effects-switch"
         />
       </EffectsRow>
+
+      <PortabilityRow>
+        <Button
+          size="small"
+          icon={<FontAwesomeIcon icon={faCopy} />}
+          data-testid="appearance-export-theme"
+          onClick={() => {
+            void handleCopyTheme();
+          }}
+        >
+          {t('settings.appearance.exportButton', {
+            defaultValue: 'Copy theme JSON',
+          })}
+        </Button>
+        <Button
+          size="small"
+          icon={<FontAwesomeIcon icon={faFileImport} />}
+          data-testid="appearance-import-theme"
+          onClick={() => setImportModalOpen(true)}
+        >
+          {t('settings.appearance.importButton', {
+            defaultValue: 'Import JSON',
+          })}
+        </Button>
+      </PortabilityRow>
+
+      <Modal
+        open={importModalOpen}
+        title={t('settings.appearance.importModalTitle', {
+          defaultValue: 'Import Windhawk Phoenix theme',
+        })}
+        okText={t('settings.appearance.importApply', { defaultValue: 'Apply theme' })}
+        cancelText={t('general.actions.cancel')}
+        onOk={handleImportTheme}
+        onCancel={() => setImportModalOpen(false)}
+        destroyOnHidden
+      >
+        <Input.TextArea
+          rows={8}
+          value={importJsonText}
+          onChange={(e) => setImportJsonText(e.target.value)}
+          placeholder={exportThemeJson()}
+          style={{ fontFamily: 'monospace', fontSize: 12 }}
+          data-testid="appearance-import-textarea"
+        />
+      </Modal>
     </Container>
   );
 }
