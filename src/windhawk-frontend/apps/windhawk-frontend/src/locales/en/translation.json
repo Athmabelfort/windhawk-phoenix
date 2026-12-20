@@ -41,6 +41,26 @@
     "settings": "Settings",
     "about": "About"
   },
+  "commandPalette": {
+    "triggerLabel": "Command Palette (Ctrl+K)",
+    "placeholder": "Search mods, switch themes, apply profiles, or run commands...",
+    "noResults": "No matching commands or mods.",
+    "footerNav": "↑↓ Navigate · Enter Select · Esc Close",
+    "active": "Active",
+    "modEnabled": "Enabled \"{{name}}\"",
+    "modDisabled": "Disabled \"{{name}}\"",
+    "exploreSubtitle": "Browse community mods catalog",
+    "settingsSubtitle": "Appearance, Phoenix Backup & Windhawk settings",
+    "pauseAllMods": "Pause all active mods (Safe Pause)",
+    "switchCompact": "Switch to Compact density",
+    "switchComfortable": "Switch to Comfortable density",
+    "groups": {
+      "mods": "Installed Mods",
+      "navigation": "Navigation & Actions",
+      "profiles": "Mod Profiles",
+      "themes": "Theme Presets"
+    }
+  },
   "logPane": {
     "title": "Debug logs",
     "clear": "Clear output",
@@ -450,6 +470,51 @@
       "updates": "Updates",
       "local": "Local"
     },
+    "profiles": {
+      "button": "Profiles",
+      "title": "Mod Profiles",
+      "empty": "Save your currently active mods as reusable profiles (e.g., Work, Gaming, Minimal).",
+      "saveCurrent": "Save current setup as profile",
+      "createModalTitle": "Save Mod Profile",
+      "saveButton": "Save profile",
+      "namePlaceholder": "Profile name (e.g. Work, Gaming, Minimal)",
+      "modCount": "{{count}} active mods",
+      "overwriteTooltip": "Update with current active mods",
+      "deleteTooltip": "Delete profile",
+      "applied": "Profile \"{{name}}\" applied ({{enabled}} enabled, {{disabled}} disabled).",
+      "saved": "Saved profile \"{{name}}\" ({{count}} active mods).",
+      "updated": "Updated \"{{name}}\" with {{count}} active mods."
+    },
+    "safePause": {
+      "pauseButton": "Pause all",
+      "restoreButton": "Restore ({{count}})",
+      "pauseTooltip": "Temporarily disable all active mods and remember them for 1-click restore",
+      "restoreTooltip": "Restore {{count}} mods paused earlier",
+      "paused": "Paused {{count}} active mods (Safe Pause).",
+      "restored": "Restored {{count}} paused mods.",
+      "noneActive": "No active mods to pause."
+    },
+    "health": {
+      "button": "Health",
+      "buttonTooltip": "Inspect mod health, global hooks, and engine diagnostics",
+      "drawerTitle": "Mod Health & Engine Diagnostics",
+      "metrics": {
+        "running": "Running mods",
+        "globalHooks": "Active global-process hooks (*)",
+        "alerts": "Uncompiled, blocked, or logging mods",
+        "updates": "Mods with updates available"
+      },
+      "sehBannerTitle": "Phoenix Engine SEH Protection Active",
+      "sehBannerDesc": "Windhawk Phoenix isolates mod callbacks with SEH recovery, rolls back failed hooks, and logs slow initializations (>500 ms) to Debug Logs.",
+      "filters": {
+        "attention": "Attention",
+        "global": "Global *"
+      },
+      "tags": {
+        "globalHook": "All processes (*)",
+        "logging": "Debug logging"
+      }
+    },
     "filter": {
       "enabled": "Enabled mods",
       "disabled": "Disabled mods",
@@ -531,6 +596,18 @@
       "presetLabel": "Theme style",
       "accentLabel": "Accent color",
       "reset": "Reset",
+      "density": {
+        "label": "Interface density",
+        "comfortable": "Comfortable",
+        "compact": "Compact"
+      },
+      "exportButton": "Copy theme JSON",
+      "importButton": "Import JSON",
+      "importModalTitle": "Import Windhawk Phoenix theme",
+      "importApply": "Apply theme",
+      "exportCopied": "Theme JSON copied to clipboard.",
+      "importInvalid": "Invalid theme JSON. Check the format and try again.",
+      "importApplied": "Theme imported successfully.",
       "subtleEffects": {
         "title": "Subtle glass & glow surfaces",
         "description": "Soft translucent cards and ambient depth."
@@ -540,9 +617,21 @@
           "title": "Obsidian Minimal",
           "description": "Refined modern dark with soft elevation and calm contrast."
         },
+        "phoenixEmber": {
+          "title": "Phoenix Ember",
+          "description": "Warm carbon minimalism with subtle ember glow and crisp contrast."
+        },
         "midnight": {
           "title": "Midnight Glass",
           "description": "Deep slate tones with subtle translucent cards and cool depth."
+        },
+        "nord": {
+          "title": "Nord Frost",
+          "description": "Calm arctic blue-gray palette inspired by Polar Night and Frost."
+        },
+        "amoled": {
+          "title": "AMOLED Black",
+          "description": "True pitch-black canvas with razor-sharp hairline surfaces for OLED."
         },
         "classicDark": {
           "title": "Classic Dark",
@@ -555,6 +644,7 @@
       },
       "accents": {
         "indigo": "Indigo",
+        "ember": "Phoenix Ember",
         "blue": "Sky Blue",
         "cyan": "Cyan",
         "emerald": "Emerald",
@@ -562,6 +652,20 @@
         "amber": "Amber",
         "rose": "Rose"
       }
+    },
+    "phoenixBackup": {
+      "title": "Windhawk Phoenix workspace snapshot",
+      "description": "Export or restore your Phoenix theme, favorites, saved mod profiles, and active mod states in a single portable JSON file.",
+      "exportButton": "Export Phoenix JSON",
+      "importButton": "Restore Phoenix JSON",
+      "modalTitle": "Restore Windhawk Phoenix Snapshot",
+      "restoreConfirm": "Restore backup",
+      "chooseFile": "Choose .json backup file...",
+      "pastePlaceholder": "Or paste the contents of a windhawk-phoenix-backup-*.json file here...",
+      "invalidFile": "Invalid Windhawk Phoenix backup JSON.",
+      "validPreview": "Valid Phoenix backup ready to restore",
+      "exported": "Phoenix backup exported ({{favorites}} favorites, {{profiles}} profiles, {{mods}} active mods).",
+      "imported": "Phoenix backup restored ({{favorites}} favorites, {{profiles}} profiles, {{changed}} mod states synced)."
     },
     "updates": {
       "title": "Check for updates",

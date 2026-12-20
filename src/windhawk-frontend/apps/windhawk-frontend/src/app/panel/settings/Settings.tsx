@@ -17,6 +17,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import styled from 'styled-components';
 
 import { AppearanceControls } from '../AppearanceControls';
+import { PhoenixBackupSection } from './PhoenixBackupSection';
 import { RunAtStartup } from './RunAtStartup';
 import { ShowExternalMods } from './ShowExternalMods';
 import { UserDataSection } from './userData';
@@ -347,6 +348,18 @@ function Settings() {
             description={t('settings.userData.description')}
           />
           <UserDataSection onImported={reloadAppSettings} />
+        </SettingRow>
+        <SettingRow>
+          <SettingRowMeta
+            title={t('settings.phoenixBackup.title', {
+              defaultValue: 'Windhawk Phoenix workspace snapshot',
+            })}
+            description={t('settings.phoenixBackup.description', {
+              defaultValue:
+                'Export or restore your Phoenix theme, favorites, saved mod profiles, and active mod states in a single portable JSON file.',
+            })}
+          />
+          <PhoenixBackupSection />
         </SettingRow>
       </SettingsList>
       <Collapse

@@ -37,6 +37,26 @@
     "settings": "Configurações",
     "about": "Sobre"
   },
+  "commandPalette": {
+    "triggerLabel": "Paleta de Comandos (Ctrl+K)",
+    "placeholder": "Buscar mods, trocar tema, aplicar perfis ou executar comandos...",
+    "noResults": "Nenhum comando ou mod encontrado.",
+    "footerNav": "↑↓ Navegar · Enter Selecionar · Esc Fechar",
+    "active": "Ativo",
+    "modEnabled": "\"{{name}}\" ativado",
+    "modDisabled": "\"{{name}}\" desativado",
+    "exploreSubtitle": "Explorar catálogo de mods da comunidade",
+    "settingsSubtitle": "Aparência, Backup Phoenix e configurações do Windhawk",
+    "pauseAllMods": "Pausar todos os mods ativos (Modo Seguro)",
+    "switchCompact": "Alternar para densidade Compacta",
+    "switchComfortable": "Alternar para densidade Confortável",
+    "groups": {
+      "mods": "Mods Instalados",
+      "navigation": "Navegação & Ações",
+      "profiles": "Perfis de Mods",
+      "themes": "Presets de Tema"
+    }
+  },
   "mod": {
     "updateAvailable": "Atualização disponível",
     "installed": "Instalado",
@@ -184,6 +204,51 @@
       "updates": "Atualizações",
       "local": "Locais"
     },
+    "profiles": {
+      "button": "Perfis",
+      "title": "Perfis de Mods",
+      "empty": "Salve os mods ativos atualmente como perfis reutilizáveis (ex.: Trabalho, Jogos, Minimal).",
+      "saveCurrent": "Salvar configuração atual como perfil",
+      "createModalTitle": "Salvar Perfil de Mods",
+      "saveButton": "Salvar perfil",
+      "namePlaceholder": "Nome do perfil (ex.: Trabalho, Jogos, Minimal)",
+      "modCount": "{{count}} mods ativos",
+      "overwriteTooltip": "Atualizar com os mods ativos agora",
+      "deleteTooltip": "Excluir perfil",
+      "applied": "Perfil \"{{name}}\" aplicado ({{enabled}} ativados, {{disabled}} desativados).",
+      "saved": "Perfil \"{{name}}\" salvo ({{count}} mods ativos).",
+      "updated": "Perfil \"{{name}}\" atualizado com {{count}} mods ativos."
+    },
+    "safePause": {
+      "pauseButton": "Pausar todos",
+      "restoreButton": "Restaurar ({{count}})",
+      "pauseTooltip": "Desativa temporariamente todos os mods ativos e lembra quais estavam ligados para restaurar em 1 clique",
+      "restoreTooltip": "Restaurar {{count}} mods pausados anteriormente",
+      "paused": "{{count}} mods ativos pausados (Modo Seguro).",
+      "restored": "{{count}} mods pausados restaurados.",
+      "noneActive": "Não há mods ativos para pausar."
+    },
+    "health": {
+      "button": "Saúde",
+      "buttonTooltip": "Inspecionar saúde dos mods, hooks globais e diagnóstico da engine",
+      "drawerTitle": "Saúde dos Mods & Diagnóstico da Engine",
+      "metrics": {
+        "running": "Mods em execução",
+        "globalHooks": "Hooks globais ativos (*)",
+        "alerts": "Não compilados, bloqueados ou com log",
+        "updates": "Mods com atualização disponível"
+      },
+      "sehBannerTitle": "Proteção SEH da Engine Phoenix Ativa",
+      "sehBannerDesc": "O Windhawk Phoenix isola callbacks de mods com recuperação SEH, faz rollback de hooks que falham e registra inicializações lentas (>500 ms) nos Logs de Depuração.",
+      "filters": {
+        "attention": "Atenção",
+        "global": "Global *"
+      },
+      "tags": {
+        "globalHook": "Todos os processos (*)",
+        "logging": "Log de depuração"
+      }
+    },
     "filter": {
       "enabled": "Mods ativados",
       "disabled": "Mods desativados",
@@ -258,6 +323,18 @@
       "presetLabel": "Estilo do tema",
       "accentLabel": "Cor de destaque",
       "reset": "Restaurar",
+      "density": {
+        "label": "Densidade da interface",
+        "comfortable": "Confortável",
+        "compact": "Compacto"
+      },
+      "exportButton": "Copiar JSON do tema",
+      "importButton": "Importar JSON",
+      "importModalTitle": "Importar tema do Windhawk Phoenix",
+      "importApply": "Aplicar tema",
+      "exportCopied": "JSON do tema copiado para a área de transferência.",
+      "importInvalid": "JSON de tema inválido. Verifique o formato e tente novamente.",
+      "importApplied": "Tema importado com sucesso.",
       "subtleEffects": {
         "title": "Superfícies sutis com vidro e profundidade",
         "description": "Cards levemente translúcidos e brilho ambiente discreto."
@@ -267,9 +344,21 @@
           "title": "Obsidian Minimal",
           "description": "Escuro moderno refinado com elevação suave e contraste equilibrado."
         },
+        "phoenixEmber": {
+          "title": "Phoenix Ember",
+          "description": "Minimalismo em carvão quente com brilho âmbar discreto e contraste nítido."
+        },
         "midnight": {
           "title": "Midnight Glass",
           "description": "Tons profundos com cards translúcidos sutis e profundidade fria."
+        },
+        "nord": {
+          "title": "Nord Frost",
+          "description": "Paleta ártica azul-acinzentada calma inspirada em Polar Night e Frost."
+        },
+        "amoled": {
+          "title": "AMOLED Black",
+          "description": "Fundo preto absoluto para telas OLED com bordas ultrafinas."
         },
         "classicDark": {
           "title": "Classic Dark",
@@ -282,6 +371,7 @@
       },
       "accents": {
         "indigo": "Índigo",
+        "ember": "Phoenix Ember",
         "blue": "Azul Celeste",
         "cyan": "Ciano",
         "emerald": "Esmeralda",
@@ -289,6 +379,20 @@
         "amber": "Âmbar",
         "rose": "Rosa"
       }
+    },
+    "phoenixBackup": {
+      "title": "Snapshot do workspace Windhawk Phoenix",
+      "description": "Exporte ou restaure tema Phoenix, favoritos, perfis de mods salvos e estados ativos dos mods em um único arquivo JSON portável.",
+      "exportButton": "Exportar JSON Phoenix",
+      "importButton": "Restaurar JSON Phoenix",
+      "modalTitle": "Restaurar Snapshot do Windhawk Phoenix",
+      "restoreConfirm": "Restaurar backup",
+      "chooseFile": "Escolher arquivo .json de backup...",
+      "pastePlaceholder": "Ou cole aqui o conteúdo de um arquivo windhawk-phoenix-backup-*.json...",
+      "invalidFile": "JSON de backup do Windhawk Phoenix inválido.",
+      "validPreview": "Backup Phoenix válido pronto para restaurar",
+      "exported": "Backup Phoenix exportado ({{favorites}} favoritos, {{profiles}} perfis, {{mods}} mods ativos).",
+      "imported": "Backup Phoenix restaurado ({{favorites}} favoritos, {{profiles}} perfis, {{changed}} estados de mods sincronizados)."
     },
     "updates": {
       "title": "Verificar atualizações",

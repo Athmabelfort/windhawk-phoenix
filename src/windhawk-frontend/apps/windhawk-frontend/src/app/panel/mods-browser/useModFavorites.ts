@@ -82,6 +82,32 @@ export function setPinFavoritesToTopValue(pin: boolean): void {
   notifyListeners();
 }
 
+export function getCurrentFavoritesState(): {
+  favorites: string[];
+  pinFavoritesToTop: boolean;
+} {
+  return {
+    favorites: Array.from(favoritesSnapshot).sort(),
+    pinFavoritesToTop: pinFavoritesSnapshot,
+  };
+}
+
+export function replaceAllFavorites(
+  nextFavorites: string[],
+  pinToTop?: boolean
+): void {
+  const sanitized = new Set(
+    nextFavorites.filter((item) => typeof item === 'string' && item.length > 0)
+  );
+  favoritesSnapshot = sanitized;
+  writeStoredFavorites(sanitized);
+  if (typeof pinToTop === 'boolean') {
+    pinFavoritesSnapshot = pinToTop;
+    writeStoredValue(PIN_FAVORITES_STORAGE_KEY, pinToTop ? 'true' : 'false');
+  }
+  notifyListeners();
+}
+
 export function useModFavorites() {
   const favorites = useSyncExternalStore(subscribe, getFavoritesSnapshot);
   const pinFavoritesToTop = useSyncExternalStore(
