@@ -1,0 +1,134 @@
+name: Build Windhawk Phoenix (Windows x64)
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: phoenix-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Frontend + Rust Core/UI + C++ Engine
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'src/windhawk-frontend/package-lock.json'
+
+      - name: Install, verify, and build frontend (Tauri mode)
+        working-directory: src/windhawk-frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run build-tauri
+
+      - name: Sync built frontend into Tauri UI assets
+        run: |
+          $assetsDir = "src/windhawk-core/ui/assets"
+          if (Test-Path $assetsDir) {
+            Remove-Item -Recurse -Force $assetsDir
+          }
+          New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          Copy-Item -Recurse -Force "src/windhawk-frontend/dist/apps/windhawk-frontend/*" $assetsDir
+
+      - name: Verify Rust toolchain from rust-toolchain.toml
+        working-directory: src/windhawk-core
+        run: |
+          rustup show
+          rustc --version
+          cargo --version
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/windhawk-core
+
+      - name: Run Rust workspace tests
+        working-directory: src/windhawk-core
+        run: |
+          cargo test --workspace
+
+      - name: Build Rust native binaries (windhawk-ui, windhawk-core, windhawk-cli)
+        working-directory: src/windhawk-core
+        run: |
+          cargo build --release -p windhawk-core-ffi -p windhawk-cli -p windhawk-ui
+
+      - name: Setup MSBuild (Visual Studio 2022 v143)
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet and restore C++ packages (WTL)
+        uses: nuget/setup-nuget@v2
+
+      - name: Restore NuGet packages for windhawk.sln
+        working-directory: src/windhawk
+        run: nuget restore windhawk.sln
+
+      - name: Build C++ launcher (windhawk.exe x64) and engine (windhawk.dll Win32 + x64)
+        working-directory: src/windhawk
+        run: |
+          msbuild windhawk.sln /m /t:app /p:Configuration=Release /p:Platform=x64
+          msbuild windhawk.sln /m /t:engine /p:Configuration=Release /p:Platform=Win32
+          msbuild windhawk.sln /m /t:engine /p:Configuration=Release /p:Platform=x64
+
+      - name: Stage Windhawk Phoenix portable overlay package
+        run: |
+          $outDir = "dist-phoenix"
+          New-Item -ItemType Directory -Path "$outDir/engine/32" -Force | Out-Null
+          New-Item -ItemType Directory -Path "$outDir/engine/64" -Force | Out-Null
+
+          # Rust / Tauri native UI, core DLL, and CLI
+          Copy-Item "src/windhawk-core/target/release/windhawk-ui.exe" "$outDir/windhawk-ui.exe"
+          Copy-Item "src/windhawk-core/target/release/windhawk_core.dll" "$outDir/windhawk-core.dll"
+          Copy-Item "src/windhawk-core/target/release/windhawk-cli.exe" "$outDir/windhawk-cli.exe"
+
+          # C++ launcher and 32/64-bit engine DLLs
+          Copy-Item "src/windhawk/Release/windhawk.exe" "$outDir/windhawk.exe"
+          Copy-Item "src/windhawk/Release/32/windhawk.dll" "$outDir/engine/32/windhawk.dll"
+          Copy-Item "src/windhawk/Release/64/windhawk.dll" "$outDir/engine/64/windhawk.dll"
+
+          # Helper script for applying onto an extracted official Windhawk Portable folder
+          Copy-Item "scripts/apply-to-portable.ps1" "$outDir/apply-to-portable.ps1"
+
+          $readme = @"
+          Windhawk Phoenix — Native Windows x64 Build
+          Commit: $($env:GITHUB_SHA)
+          Branch: $($env:GITHUB_REF_NAME)
+
+          HOW TO TEST SAFELY (PORTABLE MODE):
+          1. Download the official Windhawk installer from https://windhawk.net/ (2.0 beta / matching version).
+          2. Run the installer, choose "Portable" mode, and extract to a test folder (e.g. C:\Windhawk\portable-phoenix).
+          3. Make sure the portable Windhawk is closed, then run PowerShell inside this extracted ZIP folder:
+               .\apply-to-portable.ps1 -PortableDir "C:\Windhawk\portable-phoenix"
+          4. Launch C:\Windhawk\portable-phoenix\windhawk.exe (or windhawk-ui.exe).
+
+          Original files are automatically backed up to <PortableDir>\_backup-original\.
+          "@
+          Set-Content -Path "$outDir/README-INSTALL.txt" -Value $readme -Encoding UTF8
+
+          Get-ChildItem -Recurse $outDir | Select-Object FullName, Length
+
+      - name: Upload Windhawk Phoenix Windows x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windhawk-phoenix-windows-x64-${{ github.ref_name }}
+          path: dist-phoenix/
+          retention-days: 30
