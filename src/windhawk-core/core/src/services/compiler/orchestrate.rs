@@ -6,6 +6,7 @@
 //! pure `domain` leaf).
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use serde_json::json;
 use windhawk_core_domain::{
@@ -20,6 +21,7 @@ use super::invoke::{
     compile_one, compiler_failed, compiler_wrote_no_output, format_compiler_warnings,
 };
 use super::pch::maybe_make_pch;
+use crate::callbacks::LogLevel;
 use crate::error::CoreError;
 use crate::pending::PendingHandle;
 use crate::runtime::OpContext;
@@ -253,15 +255,13 @@ pub fn compile_mod(
         compiler_options: &compiler_options,
     };
 
-    let mut warning_blocks: Vec<String> = Vec::new();
+    let compile_started = Instant::now();
+    let target_count = targets.len();
 
-    for target in targets {
+    let compile_for_target = |target: CompilationTarget| -> Result<Option<String>, CoreError> {
+        let target_started = Instant::now();
         // Report the ACTUAL target about to be compiled, before any clang work
-        // for it (the per-target PCH rebuild below, then the compile). This is
-        // the single source of the CLI's `Compiling for <arch>...` progress: the
-        // deduped, skip-filtered target set, not the mod's declared architecture
-        // list. The clang triple travels on the wire (as in the COMPILER_FAILED
-        // `details.target`); the consumer maps it to the friendly arch label.
+        // for it (the per-target PCH rebuild below, then the compile).
         ctx.emit_progress(json!({ "compileTarget": target.triple() }));
 
         // Regenerate the cached per-target precompiled header if it is stale,
@@ -296,15 +296,10 @@ pub fn compile_mod(
             ctx,
         )?;
 
-        // A kill (cancel) takes priority over the exit code (the TS
-        // `wasCanceled` check): unlink the partial DLLs and stop.
         if ctx.cancel_token().is_canceled() {
-            pending.unlink_all(files.as_ref());
             return Err(CoreError::canceled());
         }
         if output.exit_code != 0 {
-            // On a compile error the DLLs are left for the next sweep (the TS
-            // does not unlink here); dropping `pending` only deregisters them.
             return Err(compiler_failed(
                 target,
                 output.exit_code,
@@ -312,14 +307,6 @@ pub fn compile_mod(
                 output.stderr,
             ));
         }
-        // A zero exit is not proof the library exists. A mod's `@compilerOptions`
-        // can suppress the output outright (`-fsyntax-only`), name it elsewhere
-        // in a spelling `without_output_redirect` does not know, or an antivirus
-        // can take it back off disk. Trusting the exit code registers a
-        // `LibraryFileName` that was never written: the user is told the mod
-        // installed and it silently never loads. Asking the filesystem settles
-        // it without a view on how clang can be talked into it, so it also
-        // backstops the flag filter.
         if !files.exists(&dll_path) {
             return Err(compiler_wrote_no_output(
                 target,
@@ -327,14 +314,70 @@ pub fn compile_mod(
                 output.stderr,
             ));
         }
-        // Carry a clean compile's clang diagnostics (warnings) up to the result
-        // so the front-end can show them in its compiler-output channel. A
-        // FAILING compile instead carries its output in the `COMPILER_FAILED`
-        // error, handled above.
-        if let Some(block) = format_compiler_warnings(target, &output.stdout, &output.stderr) {
+
+        session.log(
+            LogLevel::Info,
+            format!(
+                "Compiled mod {} for {} in {} ms (pch: {})",
+                mod_id.as_str(),
+                target.triple(),
+                target_started.elapsed().as_millis(),
+                if pch_path.is_some() { "enabled" } else { "none" }
+            ),
+        );
+
+        Ok(format_compiler_warnings(
+            target,
+            &output.stdout,
+            &output.stderr,
+        ))
+    };
+
+    // Compile multiple independent architectures concurrently (each target uses
+    // its own PCH filename and output subfolder), preserving deterministic
+    // warning ordering and cleaning up partial DLLs if canceled.
+    let target_results: Vec<Result<Option<String>, CoreError>> = if targets.len() <= 1 {
+        targets.into_iter().map(compile_for_target).collect()
+    } else {
+        let compile_ref = &compile_for_target;
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = targets
+                .into_iter()
+                .map(|target| scope.spawn(move || compile_ref(target)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| match handle.join() {
+                    Ok(res) => res,
+                    Err(_) => Err(CoreError::internal(
+                        "Mod compilation worker thread panicked",
+                    )),
+                })
+                .collect()
+        })
+    };
+
+    if ctx.cancel_token().is_canceled() {
+        pending.unlink_all(files.as_ref());
+        return Err(CoreError::canceled());
+    }
+
+    let mut warning_blocks: Vec<String> = Vec::new();
+    for result in target_results {
+        if let Some(block) = result? {
             warning_blocks.push(block);
         }
     }
+
+    session.log(
+        LogLevel::Info,
+        format!(
+            "Finished compiling mod {} ({} target(s)) in {} ms",
+            mod_id.as_str(),
+            target_count,
+            compile_started.elapsed().as_millis()
+        ),
+    );
 
     Ok(CompileOutput {
         target_dll_name,
