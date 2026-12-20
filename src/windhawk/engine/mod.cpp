@@ -1369,6 +1369,8 @@ PCWSTR MinHookStatusToWString(MH_STATUS status) {
             return L"MH_ERROR_ALREADY_INITIALIZED";
         case MH_ERROR_NOT_INITIALIZED:
             return L"MH_ERROR_NOT_INITIALIZED";
+        case MH_ERROR_UNABLE_TO_UNINITIALIZE:
+            return L"MH_ERROR_UNABLE_TO_UNINITIALIZE";
         case MH_ERROR_ALREADY_CREATED:
             return L"MH_ERROR_ALREADY_CREATED";
         case MH_ERROR_NOT_CREATED:
@@ -1379,16 +1381,22 @@ PCWSTR MinHookStatusToWString(MH_STATUS status) {
             return L"MH_ERROR_DISABLED";
         case MH_ERROR_NOT_EXECUTABLE:
             return L"MH_ERROR_NOT_EXECUTABLE";
+        case MH_ERROR_DETOURS_TRANSACTION_BEGIN:
+            return L"MH_ERROR_DETOURS_TRANSACTION_BEGIN";
+        case MH_ERROR_DETOURS_TRANSACTION_COMMIT:
+            return L"MH_ERROR_DETOURS_TRANSACTION_COMMIT";
         case MH_ERROR_UNSUPPORTED_FUNCTION:
             return L"MH_ERROR_UNSUPPORTED_FUNCTION";
         case MH_ERROR_MEMORY_ALLOC:
             return L"MH_ERROR_MEMORY_ALLOC";
-        case MH_ERROR_MEMORY_PROTECT:
-            return L"MH_ERROR_MEMORY_PROTECT";
         case MH_ERROR_MODULE_NOT_FOUND:
             return L"MH_ERROR_MODULE_NOT_FOUND";
         case MH_ERROR_FUNCTION_NOT_FOUND:
             return L"MH_ERROR_FUNCTION_NOT_FOUND";
+        case MH_ERROR_PARTIAL_FAILURE:
+            return L"MH_ERROR_PARTIAL_FAILURE";
+        case MH_ERROR_REENTRANT_CALL:
+            return L"MH_ERROR_REENTRANT_CALL";
         default:
             return L"MH_UNKNOWN";
     }
