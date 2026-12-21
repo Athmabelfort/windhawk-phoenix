@@ -153,7 +153,9 @@ jobs:
           $outDir = Join-Path $PWD "dist-installer"
 
           New-Item -ItemType Directory -Force -Path $workDir, $baseExtract, $outDir | Out-Null
-          New-Item -ItemType Directory -Force -Path "$stageDir\Engine\2.0.0\32", "$stageDir\Engine\2.0.0\64" | Out-Null
+          New-Item -ItemType Directory -Force -Path `
+            "$stageDir\Engine\2.0.0\32", "$stageDir\Engine\2.0.0\64", `
+            "$stageDir\ModsRuntime\32", "$stageDir\ModsRuntime\64" | Out-Null
 
           Write-Host "Downloading official Windhawk 2.0.0-beta.1 base runtime support files..."
           Invoke-WebRequest -Uri "https://github.com/ramensoftware/windhawk/releases/download/2.0.0-beta.1/windhawk_setup.exe" -OutFile $baseExe
@@ -196,6 +198,9 @@ jobs:
           foreach ($arch in @("32", "64")) {
             foreach ($lib in @("msdia140_windhawk.dll", "symsrv_windhawk.dll", "symsrv.yes")) {
               Copy-Item (Find-ExtractedFile -FileName $lib -ParentFolder $arch) "$stageDir\Engine\2.0.0\$arch\$lib"
+            }
+            foreach ($rt in @("libc++.whl", "libunwind.whl", "windhawk-mod-shim.dll")) {
+              Copy-Item (Find-ExtractedFile -FileName $rt -ParentFolder $arch) "$stageDir\ModsRuntime\$arch\$rt"
             }
           }
 

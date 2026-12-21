@@ -298,6 +298,8 @@ Section "Windhawk Phoenix" SecMain
   SetOutPath "$INSTDIR"
   CreateDirectory "$INSTDIR\Engine\${ENGINE_VERSION}\32"
   CreateDirectory "$INSTDIR\Engine\${ENGINE_VERSION}\64"
+  CreateDirectory "$INSTDIR\ModsRuntime\32"
+  CreateDirectory "$INSTDIR\ModsRuntime\64"
 
   ; Core Windhawk Phoenix executables & libraries
   !insertmacro SafeReplaceFile "${STAGE_DIR}\windhawk.exe" "windhawk.exe"
@@ -326,12 +328,37 @@ Section "Windhawk Phoenix" SecMain
   !insertmacro SafeReplaceFile "${STAGE_DIR}\Engine\${ENGINE_VERSION}\64\symsrv_windhawk.dll" "symsrv_windhawk.dll"
   !insertmacro SafeReplaceFile "${STAGE_DIR}\Engine\${ENGINE_VERSION}\64\symsrv.yes" "symsrv.yes"
 
+  ; ModsRuntime (required by all compiled Windhawk mods: libc++, libunwind, mod shim)
+  SetOutPath "$INSTDIR\ModsRuntime\32"
+  !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\libc++.whl" "libc++.whl"
+  !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\libunwind.whl" "libunwind.whl"
+  !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\windhawk-mod-shim.dll" "windhawk-mod-shim.dll"
+
+  SetOutPath "$INSTDIR\ModsRuntime\64"
+  !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\libc++.whl" "libc++.whl"
+  !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\libunwind.whl" "libunwind.whl"
+  !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\windhawk-mod-shim.dll" "windhawk-mod-shim.dll"
+
   SetOutPath "$INSTDIR"
 
-  ; Write windhawk.ini and engine.ini for the chosen mode
+  ; Write windhawk.ini and engine.ini for the chosen mode, and seed Engine\Mods runtime libs
   ${If} $IsPortable == "1"
     CreateDirectory "$INSTDIR\AppData"
     CreateDirectory "$INSTDIR\AppData\Engine"
+    CreateDirectory "$INSTDIR\AppData\Engine\Mods\32"
+    CreateDirectory "$INSTDIR\AppData\Engine\Mods\64"
+
+    SetOutPath "$INSTDIR\AppData\Engine\Mods\32"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\libc++.whl" "libc++.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\libunwind.whl" "libunwind.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\windhawk-mod-shim.dll" "windhawk-mod-shim.dll"
+
+    SetOutPath "$INSTDIR\AppData\Engine\Mods\64"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\libc++.whl" "libc++.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\libunwind.whl" "libunwind.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\windhawk-mod-shim.dll" "windhawk-mod-shim.dll"
+
+    SetOutPath "$INSTDIR"
 
     WriteINIStr "$INSTDIR\windhawk.ini" "Storage" "Portable" "1"
     WriteINIStr "$INSTDIR\windhawk.ini" "Storage" "AppDataPath" "AppData"
@@ -351,6 +378,20 @@ Section "Windhawk Phoenix" SecMain
   ${Else}
     CreateDirectory "$COMMONPROGRAMDATA\Windhawk"
     CreateDirectory "$COMMONPROGRAMDATA\Windhawk\Engine"
+    CreateDirectory "$COMMONPROGRAMDATA\Windhawk\Engine\Mods\32"
+    CreateDirectory "$COMMONPROGRAMDATA\Windhawk\Engine\Mods\64"
+
+    SetOutPath "$COMMONPROGRAMDATA\Windhawk\Engine\Mods\32"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\libc++.whl" "libc++.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\libunwind.whl" "libunwind.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\32\windhawk-mod-shim.dll" "windhawk-mod-shim.dll"
+
+    SetOutPath "$COMMONPROGRAMDATA\Windhawk\Engine\Mods\64"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\libc++.whl" "libc++.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\libunwind.whl" "libunwind.whl"
+    !insertmacro SafeReplaceFile "${STAGE_DIR}\ModsRuntime\64\windhawk-mod-shim.dll" "windhawk-mod-shim.dll"
+
+    SetOutPath "$INSTDIR"
 
     WriteINIStr "$INSTDIR\windhawk.ini" "Storage" "Portable" "0"
     WriteINIStr "$INSTDIR\windhawk.ini" "Storage" "AppDataPath" "%ProgramData%\Windhawk"
@@ -443,6 +484,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
 
   RMDir /r /REBOOTOK "$INSTDIR\Engine"
+  RMDir /r /REBOOTOK "$INSTDIR\ModsRuntime"
   RMDir "$INSTDIR"
 
   DeleteRegKey HKLM "${UNINST_REG_KEY}"
