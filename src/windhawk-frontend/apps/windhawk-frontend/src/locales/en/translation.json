@@ -827,15 +827,23 @@
     "beta": "beta",
     "subtitle": "The customization marketplace for Windows and programs",
     "credit": "By <0>{{author}}</0>",
+    "phoenixBase": "Base engine: Windhawk v{{version}}",
     "update": {
       "title": "An update is available",
-      "subtitle": "Consider updating Windhawk to get the latest features and bug fixes",
+      "titleWithVersion": "Windhawk Phoenix v{{version}} is available",
+      "subtitle": "Consider updating Windhawk Phoenix to get the latest features and bug fixes",
       "changelogButton": "Changelog",
+      "checkButton": "Check for updates",
+      "checking": "Checking for updates...",
+      "upToDate": "You are on the latest Windhawk Phoenix release.",
+      "checkFailed": "Could not check for updates ({{error}}).",
+      "openReleaseButton": "Open release on GitHub",
+      "headerPill": "Update",
       "modal": {
         "title": "Updating Windhawk Phoenix",
         "downloading": "Downloading update...",
         "installing": "Installing update...",
-        "installingNote": "Windhawk will restart automatically when the installation is complete.",
+        "installingNote": "Windhawk Phoenix will restart automatically when the installation is complete.",
         "failed": "Update failed"
       }
     },
@@ -844,6 +852,7 @@
     },
     "links": {
       "title": "Links",
+      "phoenixRepo": "Windhawk Phoenix (GitHub)",
       "homepage": "Homepage",
       "documentation": "Documentation"
     },

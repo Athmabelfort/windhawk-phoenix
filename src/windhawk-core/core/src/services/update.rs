@@ -23,58 +23,42 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use windhawk_core_domain::{Version, is_update_available};
 use windhawk_core_ports::{DetachedRequest, Files, Http, HttpRequest, HttpSink, Processes};
 
 use crate::error::CoreError;
 use crate::runtime::{OpContext, PreparedOp};
 use crate::services::net::{BoundedBody, is_success, map_http_err};
-use crate::services::profile::resolved_latest_versions;
 use crate::services::wire::WireResultExt;
 use crate::session::SessionInner;
 
-/// The self-update fallback URL: the `windhawk_setup.exe` asset of the GitHub
-/// `latest` release, used only when no cached latest version is available to pin
-/// an explicit `releases/download/<version>/` URL (a fresh install that has not
-/// synced the catalog, or an unreadable profile). Overridden by
+/// Windhawk Phoenix self-update installer URL: always resolves via GitHub's
+/// `releases/latest/download/` redirect to the newest published Phoenix
+/// installer (`windhawk-phoenix-setup.exe`). Overridden by
 /// `debugOverrides.updateUrl` (`WINDHAWK_DEBUG_UPDATE_URL`).
 const UPDATE_INSTALLER_URL: &str =
-    "https://github.com/ramensoftware/windhawk/releases/latest/download/windhawk_setup.exe";
+    "https://github.com/Athmabelfort/windhawk-phoenix/releases/latest/download/windhawk-phoenix-setup.exe";
 
-/// A version-pinned GitHub release download URL is
-/// `{PREFIX}{version}{SUFFIX}` - the same shape as [`DEVTOOLS_INSTALLER_URL`].
-const INSTALLER_URL_PREFIX: &str = "https://github.com/ramensoftware/windhawk/releases/download/";
-const INSTALLER_URL_SUFFIX: &str = "/windhawk_setup.exe";
-
-/// The `windhawk_setup.exe` download URL pinned to an explicit release tag. The
-/// tag lands in the URL path verbatim, so the caller must have accepted it with
-/// [`Version::str_is_valid`].
-fn installer_url_for_version(version: &str) -> String {
-    format!("{INSTALLER_URL_PREFIX}{version}{INSTALLER_URL_SUFFIX}")
-}
-
-/// The dev-tools installer URL: pinned to this build's own release
-/// (`CARGO_PKG_VERSION`, which the GitHub release tag matches exactly), NOT
-/// `latest`. Adding the dev tools is a same-version reinstall
-/// (`InstallerMode::DevTools` -> `/AUTO_REINSTALL`); fetching `latest` could pull
-/// a newer installer and turn the reinstall into an upgrade, defeating the
-/// auto-selected reinstall. Overridden by `debugOverrides.updateUrl` like the
-/// update URL.
+/// The dev-tools installer URL: pinned to the upstream Windhawk release that
+/// matches this build's engine (`CARGO_PKG_VERSION`), NOT `latest`. Adding the
+/// dev tools is a same-version reinstall (`InstallerMode::DevTools` ->
+/// `/AUTO_REINSTALL`). Overridden by `debugOverrides.updateUrl` like the update
+/// URL.
 const DEVTOOLS_INSTALLER_URL: &str = concat!(
     "https://github.com/ramensoftware/windhawk/releases/download/",
     env!("CARGO_PKG_VERSION"),
     "/windhawk_setup.exe"
 );
 
-/// The installer file name inside the private temp folder.
-const INSTALLER_FILE_NAME: &str = "windhawk_setup.exe";
+/// The installer file names inside the private temp folder.
+const UPDATE_INSTALLER_FILE_NAME: &str = "windhawk-phoenix-setup.exe";
+const DEVTOOLS_INSTALLER_FILE_NAME: &str = "windhawk_setup.exe";
 
 /// Which installer run a download/launch performs. Both share the single-flight
 /// lock and download machinery; they differ in the command-line flags and the
 /// default download URL.
 #[derive(Clone, Copy)]
 enum InstallerMode {
-    /// `startUpdate`: a self-update.
+    /// `startUpdate`: a Windhawk Phoenix self-update.
     Update,
     /// `startInstallDevTools`: install the optional development tools (the
     /// compiler + VSCodium UI) into the current install.
@@ -94,10 +78,17 @@ impl InstallerMode {
             InstallerMode::DevTools => "/AUTO_REINSTALL /DEVTOOLS",
         }
     }
+
+    fn file_name(self) -> &'static str {
+        match self {
+            InstallerMode::Update => UPDATE_INSTALLER_FILE_NAME,
+            InstallerMode::DevTools => DEVTOOLS_INSTALLER_FILE_NAME,
+        }
+    }
 }
 
 /// A resolved installer download: the URL to fetch, plus the release version it
-/// pins when known. `version` is `None` for the `latest` fallback and the debug
+/// pins when known. `version` is `None` for the `latest` redirect and the debug
 /// override (an arbitrary URL of unknown version); it is reported in the
 /// operation's completion result so a caller can cite exactly what was pulled.
 struct ResolvedInstaller {
@@ -107,52 +98,20 @@ struct ResolvedInstaller {
 
 /// The installer download for this run. `debugOverrides.updateUrl` wins for both
 /// modes (version unknown); otherwise a dev-tools reinstall keeps its build-pinned
-/// [`DEVTOOLS_INSTALLER_URL`] and a self-update pins the highest cached latest
-/// version via [`update_installer_url`].
+/// [`DEVTOOLS_INSTALLER_URL`] and a self-update resolves the latest Windhawk
+/// Phoenix installer from GitHub Releases.
 fn resolve_installer_url(session: &SessionInner, mode: InstallerMode) -> ResolvedInstaller {
     if let Some(url) = session.config().debug_overrides.update_url.clone() {
         return ResolvedInstaller { url, version: None };
     }
     match mode {
-        InstallerMode::Update => update_installer_url(session),
+        InstallerMode::Update => ResolvedInstaller {
+            url: UPDATE_INSTALLER_URL.to_owned(),
+            version: None,
+        },
         InstallerMode::DevTools => ResolvedInstaller {
             url: DEVTOOLS_INSTALLER_URL.to_owned(),
             version: Some(env!("CARGO_PKG_VERSION").to_owned()),
-        },
-    }
-}
-
-/// The self-update installer pinned to the highest known cached latest version -
-/// the greater of the (pre-release-folded) stable and bleeding-edge channels, so
-/// it never offers less than any channel advertised and mirrors the newest-release
-/// target the `latest` pointer resolved to. Falls back to [`UPDATE_INSTALLER_URL`]
-/// (version unknown) when nothing well-formed is cached; best effort, so a profile
-/// read failure degrades to the fallback rather than failing the update.
-fn update_installer_url(session: &SessionInner) -> ResolvedInstaller {
-    let (latest, latest_be) = resolved_latest_versions(session).unwrap_or((None, None));
-    let target = [latest, latest_be]
-        .into_iter()
-        .flatten()
-        // The cached versions come from the catalog, and the pinned one is spliced
-        // into the URL path, so a channel carrying anything but a well-formed
-        // version cannot aim the download - it drops out and the remaining channel
-        // (or the `latest` fallback) decides the target.
-        .filter(|v| Version::str_is_valid(v))
-        .reduce(|acc, v| {
-            if is_update_available(Some(&acc), Some(&v)) {
-                v
-            } else {
-                acc
-            }
-        });
-    match target {
-        Some(version) => ResolvedInstaller {
-            url: installer_url_for_version(&version),
-            version: Some(version),
-        },
-        None => ResolvedInstaller {
-            url: UPDATE_INSTALLER_URL.to_owned(),
-            version: None,
         },
     }
 }
@@ -193,7 +152,7 @@ fn prepare_installer_op(
 
     Ok(PreparedOp(Box::new(move |ctx| {
         let folder = files.create_temp_dir("windhawk_update_").wire()?;
-        let installer_path = folder.join(INSTALLER_FILE_NAME);
+        let installer_path = folder.join(mode.file_name());
         let plan = UpdatePlan {
             installer_url: &installer_url,
             installer_version: installer_version.as_deref(),

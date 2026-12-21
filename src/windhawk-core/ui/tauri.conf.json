@@ -9,7 +9,7 @@
     "withGlobalTauri": true,
     "windows": [],
     "security": {
-      "csp": "default-src 'none'; img-src 'self' https://i.imgur.com https://raw.githubusercontent.com https://mods.windhawk.net; connect-src 'self' ipc: http://ipc.localhost https://mods.windhawk.net https://update.windhawk.net https://ramensoftware.com; style-src 'unsafe-inline' 'self'; script-src 'self'; worker-src 'self' blob:; font-src 'self'"
+      "csp": "default-src 'none'; img-src 'self' https://i.imgur.com https://raw.githubusercontent.com https://mods.windhawk.net https://github.com https://user-images.githubusercontent.com; connect-src 'self' ipc: http://ipc.localhost https://mods.windhawk.net https://update.windhawk.net https://ramensoftware.com https://api.github.com; style-src 'unsafe-inline' 'self'; script-src 'self'; worker-src 'self' blob:; font-src 'self'"
     }
   },
   "bundle": {

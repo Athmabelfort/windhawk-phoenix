@@ -1,8 +1,11 @@
-import { AppUISettingsContext } from '@app/appUISettings';
 import { Alert, Button } from 'antd';
-import { useContext, useState } from 'react';
+import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import styled from 'styled-components';
+import {
+  PHOENIX_REPO_URL,
+  usePhoenixUpdate,
+} from '@app/panel/shared/usePhoenixUpdate';
 import { ChangelogModal } from './ChangelogModal';
 import { LogoCursorTitle } from './LogoCursorTitle';
 import { UpdateModal } from './UpdateModal';
@@ -54,6 +57,20 @@ const ButtonGroup = styled.div`
   display: flex;
   gap: 8px;
   justify-content: center;
+  flex-wrap: wrap;
+`;
+
+const UpdateCheckRow = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+`;
+
+const UpdateCheckMeta = styled.div`
+  font-size: 12px;
+  color: var(--whui-text-muted);
 `;
 
 function About() {
@@ -63,17 +80,27 @@ function About() {
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [contentTurns, setContentTurns] = useState(0);
 
-  const { updateIsAvailable, updateIsAvailableBleedingEdge } = useContext(AppUISettingsContext);
+  const phoenixUpdate = usePhoenixUpdate();
 
   // Trim trailing ".0" groups from the numeric base and render any pre-release
   // tag readably: "2.0.0" -> "2.0", "2.0.0-alpha.1" -> "2.0 alpha 1".
-  const rawVersion = process.env['REACT_APP_VERSION'] || 'unknown';
-  const dashIndex = rawVersion.indexOf('-');
-  const baseVersion = dashIndex === -1 ? rawVersion : rawVersion.slice(0, dashIndex);
-  const prerelease = dashIndex === -1 ? '' : rawVersion.slice(dashIndex + 1);
-  const currentVersion =
+  const rawEngineVersion = process.env['REACT_APP_VERSION'] || 'unknown';
+  const dashIndex = rawEngineVersion.indexOf('-');
+  const baseVersion =
+    dashIndex === -1 ? rawEngineVersion : rawEngineVersion.slice(0, dashIndex);
+  const prerelease =
+    dashIndex === -1 ? '' : rawEngineVersion.slice(dashIndex + 1);
+  const engineVersion =
     baseVersion.replace(/^(\d+(?:\.\d+)+?)(\.0+)+$/, '$1') +
     (prerelease ? ` ${prerelease.replace(/\./g, ' ')}` : '');
+
+  const handleInstallUpdate = () => {
+    if (phoenixUpdate.hasInstallerAsset) {
+      setUpdateModalOpen(true);
+    } else if (phoenixUpdate.releaseUrl) {
+      window.open(phoenixUpdate.releaseUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
 
   return (
     <AboutContainer data-testid="about-page">
@@ -87,7 +114,7 @@ function About() {
           <ContentSection>
             <LogoCursorTitle onRapidClicks={() => setContentTurns((n) => n + 1)}>
               {t('about.title', {
-                version: currentVersion,
+                version: phoenixUpdate.currentVersion,
               })}
             </LogoCursorTitle>
             <h3>{t('about.subtitle')}</h3>
@@ -99,11 +126,62 @@ function About() {
                 components={[<a href="https://ramensoftware.com/">website</a>]}
               />
             </h3>
+            <UpdateCheckRow>
+              <UpdateCheckMeta>
+                {t('about.phoenixBase', {
+                  version: engineVersion,
+                  defaultValue: 'Base engine: Windhawk v{{version}}',
+                })}
+              </UpdateCheckMeta>
+              <Button
+                size="small"
+                loading={phoenixUpdate.checking}
+                onClick={() => {
+                  void phoenixUpdate.checkNow();
+                }}
+                data-testid="about-check-updates-button"
+              >
+                {phoenixUpdate.checking
+                  ? t('about.update.checking', {
+                      defaultValue: 'Checking for updates...',
+                    })
+                  : t('about.update.checkButton', {
+                      defaultValue: 'Check for updates',
+                    })}
+              </Button>
+              {!phoenixUpdate.checking &&
+                !phoenixUpdate.updateAvailable &&
+                phoenixUpdate.checkedAt &&
+                !phoenixUpdate.error && (
+                  <UpdateCheckMeta data-testid="about-up-to-date">
+                    {t('about.update.upToDate', {
+                      defaultValue: 'You are on the latest Windhawk Phoenix release.',
+                    })}
+                  </UpdateCheckMeta>
+                )}
+              {phoenixUpdate.error && (
+                <UpdateCheckMeta>
+                  {t('about.update.checkFailed', {
+                    error: phoenixUpdate.error,
+                    defaultValue: 'Could not check for updates ({{error}}).',
+                  })}
+                </UpdateCheckMeta>
+              )}
+            </UpdateCheckRow>
           </ContentSection>
-          {(updateIsAvailable || updateIsAvailableBleedingEdge) && (
+          {phoenixUpdate.updateAvailable && (
             <ContentSection>
               <Alert
-                title={<h3>{t('about.update.title')}</h3>}
+                title={
+                  <h3>
+                    {phoenixUpdate.latestVersion
+                      ? t('about.update.titleWithVersion', {
+                          version: phoenixUpdate.latestVersion,
+                          defaultValue: 'Update available: v{{version}}',
+                        })
+                      : t('about.update.title')}
+                  </h3>
+                }
                 description={
                   <UpdateNoticeDescription>
                     <div>{t('about.update.subtitle')}</div>
@@ -113,9 +191,14 @@ function About() {
                       </Button>
                       <Button
                         type="primary"
-                        onClick={() => setUpdateModalOpen(true)}
+                        onClick={handleInstallUpdate}
+                        data-testid="about-install-update-button"
                       >
-                        {t('general.actions.update')}
+                        {phoenixUpdate.hasInstallerAsset
+                          ? t('general.actions.update')
+                          : t('about.update.openReleaseButton', {
+                              defaultValue: 'Open release on GitHub',
+                            })}
                       </Button>
                     </ButtonGroup>
                   </UpdateNoticeDescription>
@@ -127,6 +210,13 @@ function About() {
           <ContentSection>
             <h1>{t('about.links.title')}</h1>
             <div>
+              <div>
+                <a href={PHOENIX_REPO_URL}>
+                  {t('about.links.phoenixRepo', {
+                    defaultValue: 'Windhawk Phoenix (GitHub)',
+                  })}
+                </a>
+              </div>
               <div>
                 <a href="https://windhawk.net/">{t('about.links.homepage')}</a>
               </div>
@@ -168,6 +258,8 @@ function About() {
       <ChangelogModal
         open={changelogModalOpen}
         onClose={() => setChangelogModalOpen(false)}
+        markdownOverride={phoenixUpdate.releaseNotes}
+        versionLabel={phoenixUpdate.latestVersion}
       />
       <UpdateModal
         open={updateModalOpen}

@@ -107,6 +107,7 @@ module.exports = async () => {
     // Inject environment variables including build mode.
     new webpack.EnvironmentPlugin({
       REACT_APP_VERSION: version,
+      REACT_APP_PHOENIX_VERSION: '2.0.0-phoenix.1',
       BUILD_MODE: buildMode,
     }),
 

@@ -5,10 +5,15 @@ on:
     branches:
       - dev
       - main
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: phoenix-build-${{ github.ref }}
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   build-windows:
-    name: Build Frontend + Rust Core/UI + C++ Engine
+    name: Build Frontend + Rust Core/UI + C++ Engine + Installer
     runs-on: windows-2022
     defaults:
       run:
@@ -25,6 +30,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve Windhawk Phoenix version
+        id: version
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
+            $ver = $Matches[1]
+          } else {
+            $ver = "2.0.0-phoenix.1"
+          }
+          Write-Host "Resolved PHOENIX_VERSION=$ver"
+          "phoenix_version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -41,6 +57,8 @@ jobs:
 
       - name: Install, verify, and build frontend (Tauri mode)
         working-directory: src/windhawk-frontend
+        env:
+          REACT_APP_PHOENIX_VERSION: ${{ steps.version.outputs.phoenix_version }}
         run: |
           npm ci
           npm run typecheck
@@ -103,40 +121,147 @@ jobs:
           New-Item -ItemType Directory -Path "$outDir/engine/32" -Force | Out-Null
           New-Item -ItemType Directory -Path "$outDir/engine/64" -Force | Out-Null
 
-          # Rust / Tauri native UI, core DLL, and CLI
           Copy-Item "src/windhawk-core/target/release/windhawk-ui.exe" "$outDir/windhawk-ui.exe"
           Copy-Item "src/windhawk-core/target/release/windhawk_core.dll" "$outDir/windhawk-core.dll"
           Copy-Item "src/windhawk-core/target/release/windhawk-cli.exe" "$outDir/windhawk-cli.exe"
 
-          # C++ launcher and 32/64-bit engine DLLs
           Copy-Item "src/windhawk/Release/windhawk.exe" "$outDir/windhawk.exe"
           Copy-Item "src/windhawk/Release/32/windhawk.dll" "$outDir/engine/32/windhawk.dll"
           Copy-Item "src/windhawk/Release/64/windhawk.dll" "$outDir/engine/64/windhawk.dll"
 
-          # Helper script for applying onto an extracted official Windhawk Portable folder
           Copy-Item "scripts/apply-to-portable.ps1" "$outDir/apply-to-portable.ps1"
 
           $readme = @"
-          Windhawk Phoenix — Native Windows x64 Build
+          Windhawk Phoenix v${{ steps.version.outputs.phoenix_version }} — Native Windows x64 Portable Overlay
           Commit: $($env:GITHUB_SHA)
-          Branch: $($env:GITHUB_REF_NAME)
+          Ref: $($env:GITHUB_REF_NAME)
 
-          HOW TO TEST SAFELY (PORTABLE MODE):
-          1. Download the official Windhawk installer from https://windhawk.net/ (2.0 beta / matching version).
-          2. Run the installer, choose "Portable" mode, and extract to a test folder (e.g. C:\Windhawk\portable-phoenix).
-          3. Make sure the portable Windhawk is closed, then run PowerShell inside this extracted ZIP folder:
-               .\apply-to-portable.ps1 -PortableDir "C:\Windhawk\portable-phoenix"
-          4. Launch C:\Windhawk\portable-phoenix\windhawk.exe (or windhawk-ui.exe).
-
-          Original files are automatically backed up to <PortableDir>\_backup-original\.
+          For a standalone one-click installation, use windhawk-phoenix-setup.exe instead.
+          To apply this overlay onto an existing Windhawk 2.0.0-beta.1 portable folder:
+            .\apply-to-portable.ps1 -PortableDir "C:\Windhawk\windhawk-portable"
           "@
           Set-Content -Path "$outDir/README-INSTALL.txt" -Value $readme -Encoding UTF8
 
-          Get-ChildItem -Recurse $outDir | Select-Object FullName, Length
+      - name: Stage standalone installer files and build windhawk-phoenix-setup.exe (NSIS)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $phoenixVer = "${{ steps.version.outputs.phoenix_version }}"
+          $workDir = Join-Path $PWD "installer-work"
+          $baseExe = Join-Path $workDir "windhawk_setup_base.exe"
+          $baseExtract = Join-Path $workDir "base-extract"
+          $stageDir = Join-Path $workDir "stage"
+          $outDir = Join-Path $PWD "dist-installer"
 
-      - name: Upload Windhawk Phoenix Windows x64 artifact
+          New-Item -ItemType Directory -Force -Path $workDir, $baseExtract, $outDir | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stageDir\Engine\2.0.0\32", "$stageDir\Engine\2.0.0\64" | Out-Null
+
+          Write-Host "Downloading official Windhawk 2.0.0-beta.1 base runtime support files..."
+          Invoke-WebRequest -Uri "https://github.com/ramensoftware/windhawk/releases/download/2.0.0-beta.1/windhawk_setup.exe" -OutFile $baseExe
+
+          & 7z x -y "-o$baseExtract" $baseExe | Out-Null
+
+          if (-not (Get-ChildItem -Path $baseExtract -Recurse -File -Filter "windhawk-mod.exe")) {
+            Write-Host "7z layout did not contain unpacked helpers directly; running silent portable extract..."
+            Remove-Item -Recurse -Force $baseExtract
+            New-Item -ItemType Directory -Force -Path $baseExtract | Out-Null
+            Start-Process -Wait -FilePath $baseExe -ArgumentList "/S /PORTABLE /D=$baseExtract"
+          }
+
+          function Find-ExtractedFile {
+            param([string]$FileName, [string]$ParentFolder = "")
+            $matches = Get-ChildItem -Path $baseExtract -Recurse -File -Filter $FileName
+            if ($ParentFolder) {
+              $scoped = $matches | Where-Object { $_.Directory.Name -ieq $ParentFolder }
+              if ($scoped) { return ($scoped | Select-Object -First 1).FullName }
+            }
+            if ($matches) { return ($matches | Select-Object -First 1).FullName }
+            throw "Could not find required base file '$FileName' (folder='$ParentFolder') inside $baseExtract"
+          }
+
+          # Copy our freshly built Windhawk Phoenix binaries
+          Copy-Item "src/windhawk/Release/windhawk.exe" "$stageDir\windhawk.exe"
+          Copy-Item "src/windhawk-core/target/release/windhawk-ui.exe" "$stageDir\windhawk-ui.exe"
+          Copy-Item "src/windhawk-core/target/release/windhawk_core.dll" "$stageDir\windhawk-core.dll"
+          Copy-Item "src/windhawk-core/target/release/windhawk-cli.exe" "$stageDir\windhawk-cli.exe"
+
+          Copy-Item "src/windhawk/Release/32/windhawk.dll" "$stageDir\Engine\2.0.0\32\windhawk.dll"
+          Copy-Item "src/windhawk/Release/32/windhawk.lib" "$stageDir\Engine\2.0.0\32\windhawk.lib"
+          Copy-Item "src/windhawk/Release/64/windhawk.dll" "$stageDir\Engine\2.0.0\64\windhawk.dll"
+          Copy-Item "src/windhawk/Release/64/windhawk.lib" "$stageDir\Engine\2.0.0\64\windhawk.lib"
+
+          # Copy upstream runtime helpers & symbol libraries
+          foreach ($helper in @("windhawk-mod.exe", "windhawk-mod-elevated.exe", "windhawk-mod-uiaccess.exe")) {
+            Copy-Item (Find-ExtractedFile -FileName $helper) "$stageDir\$helper"
+          }
+          foreach ($arch in @("32", "64")) {
+            foreach ($lib in @("msdia140_windhawk.dll", "symsrv_windhawk.dll", "symsrv.yes")) {
+              Copy-Item (Find-ExtractedFile -FileName $lib -ParentFolder $arch) "$stageDir\Engine\2.0.0\$arch\$lib"
+            }
+          }
+
+          Write-Host "Staged installer payload:"
+          Get-ChildItem -Recurse -File $stageDir | Select-Object FullName, Length
+
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          if (-not (Test-Path $makensis)) {
+            $makensis = (Get-Command makensis.exe).Source
+          }
+
+          $iconPath = (Resolve-Path "src/windhawk-core/ui/icons/icon.ico").Path
+          $outInstaller = Join-Path $outDir "windhawk-phoenix-setup.exe"
+
+          & $makensis `
+            "/DPHOENIX_VERSION=$phoenixVer" `
+            "/DSTAGE_DIR=$stageDir" `
+            "/DICON_PATH=$iconPath" `
+            "/DOUT_FILE=$outInstaller" `
+            "installer/windhawk-phoenix-setup.nsi"
+
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $outInstaller)) {
+            throw "NSIS failed to produce $outInstaller (exit code $LASTEXITCODE)"
+          }
+
+          Get-Item $outInstaller | Select-Object FullName, Length
+
+      - name: Upload Windhawk Phoenix standalone installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windhawk-phoenix-installer-x64-${{ github.ref_name }}
+          path: dist-installer/windhawk-phoenix-setup.exe
+          retention-days: 30
+
+      - name: Upload Windhawk Phoenix portable overlay artifact
         uses: actions/upload-artifact@v4
         with:
           name: windhawk-phoenix-windows-x64-${{ github.ref_name }}
           path: dist-phoenix/
           retention-days: 30
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $phoenixVer = "${{ steps.version.outputs.phoenix_version }}"
+          $installerPath = "dist-installer/windhawk-phoenix-setup.exe"
+          $overlayZip = "dist-installer/windhawk-phoenix-portable-overlay-x64.zip"
+
+          Compress-Archive -Path "dist-phoenix\*" -DestinationPath $overlayZip -Force
+
+          $notesPath = "installer-work/release-notes.md"
+          $notesTemplate = Get-Content -Path "installer/release-notes-template.md" -Raw -Encoding UTF8
+          $notes = $notesTemplate.Replace('__TAG__', $tag).Replace('__VER__', $phoenixVer)
+          Set-Content -Path $notesPath -Value $notes -Encoding UTF8
+
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $installerPath $overlayZip --clobber
+          } else {
+            gh release create $tag $installerPath $overlayZip `
+              --title "Windhawk Phoenix $tag" `
+              --notes-file $notesPath
+          }
