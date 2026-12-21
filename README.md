@@ -1,66 +1,54 @@
-# Windhawk
+<p align="center">
+  <img src="docs/assets/phoenix-icon.svg" alt="Ícone do Windhawk Phoenix" width="112" height="112" />
+</p>
 
-**The customization marketplace for Windows and programs.** Customize the Windows taskbar, Start menu, File Explorer and more with community-made mods, or create your own in C++.
+<h1 align="center">Windhawk Phoenix</h1>
 
-[![Latest release](https://img.shields.io/github/v/release/ramensoftware/windhawk)](https://github.com/ramensoftware/windhawk/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/ramensoftware/windhawk/total)](https://github.com/ramensoftware/windhawk/releases)
-[![License](https://img.shields.io/github/license/ramensoftware/windhawk)](LICENSE)
+<p align="center">
+  <strong>Uma edição modernizada e turbinada do Windhawk para Windows.</strong><br />
+  Interface redesenhada, sistema avançado de temas, perfis de mods, diagnósticos em tempo real e backup unificado — baseado no Windhawk v2.0.0-beta.1.
+</p>
 
-![Windhawk home screen on Windows 11 with installed mods such as Windows 11 Start Menu Styler and Middle click to close on the taskbar](screenshot.png)
+<p align="center">
+  <a href="https://github.com/Athmabelfort/windhawk-phoenix/releases"><img src="https://img.shields.io/github/v/tag/Athmabelfort/windhawk-phoenix?label=vers%C3%A3o&color=ea580c" alt="Versão" /></a>
+  <a href="https://github.com/Athmabelfort/windhawk-phoenix/actions/workflows/build-phoenix.yml"><img src="https://github.com/Athmabelfort/windhawk-phoenix/actions/workflows/build-phoenix.yml/badge.svg" alt="Build Windows x64" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Athmabelfort/windhawk-phoenix?color=334155" alt="Licença" /></a>
+</p>
 
-## Download
+---
 
-Download the installer from [the official website](https://windhawk.net/) or from [GitHub Releases](https://github.com/ramensoftware/windhawk/releases/latest). The installer can also extract a portable version.
+## Capturas de tela
 
-Windhawk can also be installed with winget:
+### Tela Inicial (Mods Instalados, Perfis e Saúde)
 
-```
-winget install --id RamenSoftware.Windhawk
-```
+![Tela Inicial do Windhawk Phoenix no tema Phoenix Ember mostrando mods instalados, perfis, pausar todos e painel de saúde](docs/assets/phoenix-home.jpg)
 
-## Features
+### Explorar (Catálogo de Mods)
 
-* Browse and install mods from a catalog of community-made mods. The source code of every mod is available to view before installing it.
-* Adjust mods through their settings, no coding required.
-* Create your own mods in C++ with the built-in mod editor.
-* Available in more than 30 languages.
+![Tela Explorar do Windhawk Phoenix no tema Phoenix Ember mostrando o catálogo de mods da comunidade](docs/assets/phoenix-explore.jpg)
 
-For more details, see [the announcement](https://ramensoftware.com/windhawk).
+---
 
-## Popular mods
+## Novidades do Windhawk Phoenix
 
-* [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler): Customize the taskbar with themes contributed by others or create your own.
-* [Windows 11 Start Menu Styler](https://windhawk.net/mods/windows-11-start-menu-styler): Customize the Start menu with themes contributed by others or create your own.
-* [Windows 11 File Explorer Styler](https://windhawk.net/mods/windows-11-file-explorer-styler): Customize File Explorer with themes contributed by others or create your own.
-* [Taskbar height and icon size](https://windhawk.net/mods/taskbar-icon-size): Control the taskbar height and icon size.
-* [Vertical Taskbar for Windows 11](https://windhawk.net/mods/taskbar-vertical): Move the taskbar to the left or right side of the screen.
-* [Taskbar Clock Customization](https://windhawk.net/mods/taskbar-clock-customization): Custom date and time format, weather, performance metrics, media player info and more.
-* [Better file sizes in Explorer details](https://windhawk.net/mods/explorer-details-better-file-sizes): Show folder sizes and human-readable units in File Explorer.
-* [Chrome/Edge scroll tabs with mouse wheel](https://windhawk.net/mods/chrome-wheel-scroll-tabs): Switch between browser tabs with the mouse wheel.
+- **Identidade visual Phoenix:** Nova logo minimalista da Fênix aplicada na interface, favicon, ícone nativo do executável (`.ico`) e splash screen de abertura.
+- **7 Presets de Tema & Personalização Avançada:** *Obsidian Minimal* (padrão), *Phoenix Ember*, *Midnight Glass*, *Nord Frost*, *AMOLED Black*, *Classic Dark* e *Slate Light*, com cor de destaque *Ember*, densidade **Confortável / Compacta** e importação/exportação de temas em JSON.
+- **Perfis de Mods & Pausa Segura:** Salve, alterne e atualize combinações de mods (ex.: *Trabalho*, *Jogos*, *Minimalista*) e pause/restaure todos os mods ativos com 1 clique.
+- **Paleta de Comandos (`Ctrl+K`):** Busca rápida global para navegar entre telas, abrir configurações de mods e executar ações pelo teclado.
+- **Saúde & Diagnósticos do Engine:** Painel lateral em tempo real com contagem de mods ativos, mods globais (`*`), alertas, atualizações disponíveis e atalhos rápidos.
+- **Backup Phoenix (Snapshot Completo):** Exporte e restaure em um único arquivo JSON seu tema, densidade, favoritos, perfis e estado dos mods instalados.
+- **Build Nativo Automatizado (Windows x64):** Pipeline via GitHub Actions compilando Frontend (React/Vite), Core/UI em Rust (Tauri) e Engine C++ (x86/x64) com mais de 970 testes automatizados.
 
-Browse all mods on [the official website](https://windhawk.net/mods).
+---
 
-## Creating mods
+## Como instalar (Modo Portátil)
 
-Each mod is a single C++ file that Windhawk compiles and loads into the programs the mod targets, where it can hook functions to change their behavior. To get started, refer to the following wiki pages:
+1. Baixe o instalador oficial do [Windhawk 2.0.0-beta.1](https://github.com/ramensoftware/windhawk/releases) e extraia em **modo portátil** (ex.: `C:\Windhawk\windhawk-portable`).
+2. Baixe o pacote `windhawk-phoenix-windows-x64` na aba [Releases](https://github.com/Athmabelfort/windhawk-phoenix/releases) ou [Actions](https://github.com/Athmabelfort/windhawk-phoenix/actions).
+3. Aplique os binários do Phoenix sobre a pasta portátil usando o script [`scripts/apply-to-portable.ps1`](scripts/apply-to-portable.ps1) (um backup automático dos originais é criado em `_backup-original`).
 
-* [Creating a new mod](https://github.com/ramensoftware/windhawk/wiki/Creating-a-new-mod)
-* [Development tips](https://github.com/ramensoftware/windhawk/wiki/Development-tips)
+---
 
-To publish a mod, submit it to [the windhawk-mods repository](https://github.com/ramensoftware/windhawk-mods).
+## Créditos e Licença
 
-## Community and support
-
-This repository is used to [report issues](https://github.com/ramensoftware/windhawk/issues) and to [discuss Windhawk](https://github.com/ramensoftware/windhawk/discussions). Before reporting an issue, please check [the troubleshooting page](https://github.com/ramensoftware/windhawk/wiki/Troubleshooting). For discussing Windhawk mods, refer to [the windhawk-mods repository](https://github.com/ramensoftware/windhawk-mods).
-
-You're also welcome to join [the Windhawk Discord server](https://discord.com/servers/windhawk-923944342991818753) for a live discussion.
-
-To help translate Windhawk, refer to [the windhawk-translate repository](https://github.com/ramensoftware/windhawk-translate).
-
-## Technical details
-
-For the architecture, the injection and hooking method, and an overview of the source code, see [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## License
-
-Windhawk is free and open source software, licensed under the [GNU General Public License v3.0](LICENSE).
+Windhawk Phoenix é um fork comunitário baseado no projeto original [ramensoftware/windhawk](https://github.com/ramensoftware/windhawk), mantendo total compatibilidade com o ecossistema de mods e licenciado sob a **GNU General Public License v3.0** ([LICENSE](LICENSE)).
