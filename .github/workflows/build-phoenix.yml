@@ -180,27 +180,37 @@ jobs:
             throw "Could not find required base file '$FileName' (folder='$ParentFolder') inside $baseExtract"
           }
 
-          # Copy our freshly built Windhawk Phoenix binaries
-          Copy-Item "src/windhawk/Release/windhawk.exe" "$stageDir\windhawk.exe"
+          # Copy our freshly built Windhawk Phoenix UI, Core DLL, and CLI
           Copy-Item "src/windhawk-core/target/release/windhawk-ui.exe" "$stageDir\windhawk-ui.exe"
           Copy-Item "src/windhawk-core/target/release/windhawk_core.dll" "$stageDir\windhawk-core.dll"
           Copy-Item "src/windhawk-core/target/release/windhawk-cli.exe" "$stageDir\windhawk-cli.exe"
 
-          Copy-Item "src/windhawk/Release/32/windhawk.dll" "$stageDir\Engine\2.0.0\32\windhawk.dll"
-          Copy-Item "src/windhawk/Release/32/windhawk.lib" "$stageDir\Engine\2.0.0\32\windhawk.lib"
-          Copy-Item "src/windhawk/Release/64/windhawk.dll" "$stageDir\Engine\2.0.0\64\windhawk.dll"
-          Copy-Item "src/windhawk/Release/64/windhawk.lib" "$stageDir\Engine\2.0.0\64\windhawk.lib"
-
-          # Copy upstream runtime helpers & symbol libraries
+          # Use the digitally signed Windhawk 2.0.0-beta.1 launcher and injection engine
+          # DLLs in the standalone installer to prevent AV (McAfee/Defender/etc.) false-positive
+          # quarantines on unsigned DLL injection binaries.
+          Copy-Item (Find-ExtractedFile -FileName "windhawk.exe") "$stageDir\windhawk.exe"
           foreach ($helper in @("windhawk-mod.exe", "windhawk-mod-elevated.exe", "windhawk-mod-uiaccess.exe")) {
             Copy-Item (Find-ExtractedFile -FileName $helper) "$stageDir\$helper"
           }
           foreach ($arch in @("32", "64")) {
-            foreach ($lib in @("msdia140_windhawk.dll", "symsrv_windhawk.dll", "symsrv.yes")) {
+            foreach ($lib in @("windhawk.dll", "windhawk.lib", "msdia140_windhawk.dll", "symsrv_windhawk.dll", "symsrv.yes")) {
               Copy-Item (Find-ExtractedFile -FileName $lib -ParentFolder $arch) "$stageDir\Engine\2.0.0\$arch\$lib"
             }
             foreach ($rt in @("libc++.whl", "libunwind.whl", "windhawk-mod-shim.dll")) {
               Copy-Item (Find-ExtractedFile -FileName $rt -ParentFolder $arch) "$stageDir\ModsRuntime\$arch\$rt"
+            }
+          }
+
+          Write-Host "Verifying digital signatures on staged engine/launcher binaries:"
+          foreach ($signedFile in @(
+            "$stageDir\windhawk.exe",
+            "$stageDir\Engine\2.0.0\32\windhawk.dll",
+            "$stageDir\Engine\2.0.0\64\windhawk.dll"
+          )) {
+            $sig = Get-AuthenticodeSignature $signedFile
+            Write-Host "$signedFile -> Status=$($sig.Status), Subject=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") {
+              throw "Expected a validly signed base binary at $signedFile, got $($sig.Status)"
             }
           }
 
