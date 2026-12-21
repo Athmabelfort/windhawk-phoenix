@@ -1,0 +1,24 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="phoenix-bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#161922" />
+      <stop offset="100%" stop-color="#0b0d12" />
+    </linearGradient>
+    <linearGradient id="phoenix-flame" x1="25.6" y1="25.6" x2="230.4" y2="230.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fdba74" />
+      <stop offset="100%" stop-color="#ea580c" />
+    </linearGradient>
+  </defs>
+  <rect x="10.24" y="10.24" width="235.52" height="235.52" rx="56.32" ry="56.32" fill="url(#phoenix-bg)" stroke="#f97316" stroke-opacity="0.43" stroke-width="4.6" />
+  <g transform="translate(25.6 25.6) scale(0.8)" fill="url(#phoenix-flame)" fill-rule="evenodd">
+    <!-- Left sweeping flame wing -->
+    <path d="M 103 114 C 82 82 56 54 22 36 C 36 68 54 92 78 108 C 52 106 30 100 12 88 C 28 118 52 136 82 144 C 60 150 42 152 26 148 C 46 170 76 176 102 164 C 102 146 102 130 103 114 Z" />
+    <!-- Right sweeping flame wing -->
+    <path d="M 153 114 C 174 82 200 54 234 36 C 220 68 202 92 178 108 C 204 106 226 100 244 88 C 228 118 204 136 174 144 C 196 150 214 152 230 148 C 210 170 180 176 154 164 C 154 146 154 130 153 114 Z" />
+    <!-- Central phoenix head, swept crest, curved chest, and central tail flame -->
+    <path d="M 96 28 C 118 28 134 36 144 46 C 152 50 158 54 164 58 C 154 60 146 62 140 66 C 148 84 150 108 145 138 C 141 168 138 200 128 238 C 118 200 115 168 111 138 C 108 110 110 86 116 68 C 106 60 96 52 88 46 C 98 46 106 44 112 41 C 104 37 98 33 96 28 Z M 133 48 C 130.9 48 129.2 49.7 129.2 51.8 C 129.2 53.9 130.9 55.6 133 55.6 C 135.1 55.6 136.8 53.9 136.8 51.8 C 136.8 49.7 135.1 48 133 48 Z" />
+    <!-- Flanking rising tail plumes -->
+    <path d="M 111 182 C 98 196 88 210 84 226 C 98 216 108 206 114 194 Z" />
+    <path d="M 145 182 C 158 196 168 210 172 226 C 158 216 148 206 142 194 Z" />
+  </g>
+</svg>
