@@ -1,5 +1,6 @@
 import { AppUISettingsContext } from '@app/appUISettings';
 import {
+  faArrowUp,
   faCog,
   faHome,
   faInfo,
@@ -18,6 +19,7 @@ import { AppearancePopoverButton } from './AppearanceControls';
 import logo from './assets/logo-white.svg';
 /// #if APP
 import { openCommandPalette } from './CommandPalette';
+import { usePhoenixUpdate } from './shared/usePhoenixUpdate';
 /// #else
 import { appLanguages } from '@app/constants/languages';
 import { setLanguage } from '@app/i18n';
@@ -207,6 +209,28 @@ const CommandTriggerButton = styled.button`
   }
 `;
 
+const UpdatePillButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--whui-accent-border);
+  background: var(--whui-accent-soft);
+  color: var(--whui-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    transform 0.15s ease;
+
+  &:hover {
+    background: var(--whui-accent-soft-hover);
+    transform: translateY(-1px);
+  }
+`;
+
 const LogoTextHidden = styled.span`
   visibility: hidden;
 `;
@@ -238,7 +262,8 @@ function AppHeaderHosted() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { loggingEnabled, updateIsAvailable } = useContext(AppUISettingsContext);
+  const { loggingEnabled } = useContext(AppUISettingsContext);
+  const phoenixUpdate = usePhoenixUpdate();
 
   const buttons: HeaderButton[] = [
     {
@@ -270,7 +295,7 @@ function AppHeaderHosted() {
       route: '/about',
       icon: faInfo,
       testId: 'nav-about',
-      badge: updateIsAvailable
+      badge: phoenixUpdate.updateAvailable
         ? {
             status: 'error',
             title: t('about.update.title'),
@@ -320,6 +345,28 @@ function AppHeaderHosted() {
               );
             })}
           </HeaderButtonsWrapper>
+          {phoenixUpdate.updateAvailable && (
+            <UpdatePillButton
+              type="button"
+              data-testid="header-update-pill"
+              onClick={() => navigate('/about')}
+              title={
+                phoenixUpdate.latestVersion
+                  ? (t('about.update.titleWithVersion', {
+                      version: phoenixUpdate.latestVersion,
+                      defaultValue: 'Update available: v{{version}}',
+                    }) as string)
+                  : (t('about.update.title') as string)
+              }
+            >
+              <FontAwesomeIcon icon={faArrowUp} />
+              <span>
+                {t('about.update.headerPill', {
+                  defaultValue: 'Update',
+                })}
+              </span>
+            </UpdatePillButton>
+          )}
           <CommandTriggerButton
             type="button"
             data-testid="header-command-palette-button"

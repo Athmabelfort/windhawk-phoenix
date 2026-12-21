@@ -24,6 +24,8 @@ const LoadingContainer = styled.div`
 interface Props {
   open: boolean;
   onClose: () => void;
+  markdownOverride?: string | null;
+  versionLabel?: string | null;
 }
 
 export function ChangelogModal(props: Props) {
@@ -33,7 +35,13 @@ export function ChangelogModal(props: Props) {
   const [hasError, setHasError] = useState(false);
   const fetchStatusRef = useRef<'idle' | 'loading' | 'success' | 'error'>('idle');
 
+  const overrideText = props.markdownOverride?.trim() || '';
+
   useEffect(() => {
+    if (overrideText) {
+      return;
+    }
+
     // Fetch when modal opens if we haven't successfully fetched yet
     // On error, allow retry when modal is reopened (not immediate retry)
     if (props.open && fetchStatusRef.current !== 'success' && fetchStatusRef.current !== 'loading') {
@@ -65,7 +73,11 @@ export function ChangelogModal(props: Props) {
           setLoading(false);
         });
     }
-  }, [props.open]);
+  }, [props.open, overrideText]);
+
+  const displayedMarkdown = overrideText || changelog;
+  const showLoading = !overrideText && loading;
+  const showError = !overrideText && hasError;
 
   return (
     <Modal
@@ -74,27 +86,31 @@ export function ChangelogModal(props: Props) {
       onOk={props.onClose}
       cancelButtonProps={{ style: { display: 'none' } }}
       okText={t('general.actions.close')}
-      title={t('about.changelog.title')}
+      title={
+        props.versionLabel
+          ? `${t('about.changelog.title')} — v${props.versionLabel}`
+          : t('about.changelog.title')
+      }
       width={700}
       centered
     >
       <ModalContent>
-        {loading && (
+        {showLoading && (
           <LoadingContainer>
             <Spin />
           </LoadingContainer>
         )}
-        {hasError && (
+        {showError && (
           <Result
             status="error"
             title={t('general.status.loadingFailedTitle')}
             subTitle={t('general.status.loadingFailedSubtitle')}
           />
         )}
-        {changelog && !loading && !hasError && (
+        {displayedMarkdown && !showLoading && !showError && (
           <ConfigProvider direction="ltr">
             <ReactMarkdownCustom
-              markdown={changelog}
+              markdown={displayedMarkdown}
               allowHtml
               direction="ltr"
             />

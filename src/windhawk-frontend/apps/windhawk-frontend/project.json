@@ -15,6 +15,9 @@
         "^default",
         {
           "env": "BUILD_MODE"
+        },
+        {
+          "env": "REACT_APP_PHOENIX_VERSION"
         }
       ],
       "configurations": {

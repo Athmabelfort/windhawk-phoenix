@@ -456,15 +456,23 @@
     "beta": "beta",
     "subtitle": "O suíte de personalização para programas do Windows",
     "credit": "Por: <0>{{author}}</0>",
+    "phoenixBase": "Engine base: Windhawk v{{version}}",
     "update": {
       "title": "Nova atualização disponível",
-      "subtitle": "Atualize o Windhawk para obter novos recursos e correções de bugs",
+      "titleWithVersion": "Windhawk Phoenix v{{version}} disponível",
+      "subtitle": "Atualize o Windhawk Phoenix para obter os novos recursos e correções",
       "changelogButton": "Histórico de alterações",
+      "checkButton": "Verificar atualizações",
+      "checking": "Verificando atualizações...",
+      "upToDate": "Você já está na versão mais recente do Windhawk Phoenix.",
+      "checkFailed": "Não foi possível verificar atualizações ({{error}}).",
+      "openReleaseButton": "Abrir release no GitHub",
+      "headerPill": "Atualizar",
       "modal": {
         "title": "Atualizando Windhawk Phoenix",
         "downloading": "Baixando atualização...",
         "installing": "Instalando atualização...",
-        "installingNote": "Windhawk vai reiniciar automaticamente quando a atualização estiver completa.",
+        "installingNote": "O Windhawk Phoenix vai reiniciar automaticamente quando a atualização terminar.",
         "failed": "Falha na atualização"
       }
     },
@@ -473,6 +481,7 @@
     },
     "links": {
       "title": "Links",
+      "phoenixRepo": "Windhawk Phoenix (GitHub)",
       "homepage": "Site Oficial",
       "documentation": "Documentação"
     },
