@@ -37,15 +37,19 @@
 - **Paleta de Comandos (`Ctrl+K`):** Busca rápida global para navegar entre telas, abrir configurações de mods e executar ações pelo teclado.
 - **Saúde & Diagnósticos do Engine:** Painel lateral em tempo real com contagem de mods ativos, mods globais (`*`), alertas, atualizações disponíveis e atalhos rápidos.
 - **Backup Phoenix (Snapshot Completo):** Exporte e restaure em um único arquivo JSON seu tema, densidade, favoritos, perfis e estado dos mods instalados.
-- **Build Nativo Automatizado (Windows x64):** Pipeline via GitHub Actions compilando Frontend (React/Vite), Core/UI em Rust (Tauri) e Engine C++ (x86/x64) com mais de 970 testes automatizados.
+- **Instalador próprio (`windhawk-phoenix-setup.exe`):** Instalação **Padrão** (com serviço do Windows, atalhos no Menu Iniciar e desinstalador) ou **Portátil** em um único executável — sem precisar substituir arquivos manualmente.
+- **Auto-Updater nativo integrado:** O próprio Windhawk Phoenix detecta novas versões publicadas no GitHub Releases, mostra o histórico de alterações e instala a atualização em 1 clique preservando seus mods, temas e perfis.
+- **Build Nativo Automatizado (Windows x64):** Pipeline via GitHub Actions compilando Frontend (React/Vite), Core/UI em Rust (Tauri), Engine C++ (x86/x64) e instalador NSIS com mais de 970 testes automatizados.
 
 ---
 
-## Como instalar (Modo Portátil)
+## Como instalar
 
-1. Baixe o instalador oficial do [Windhawk 2.0.0-beta.1](https://github.com/ramensoftware/windhawk/releases) e extraia em **modo portátil** (ex.: `C:\Windhawk\windhawk-portable`).
-2. Baixe o pacote `windhawk-phoenix-windows-x64` na aba [Releases](https://github.com/Athmabelfort/windhawk-phoenix/releases) ou [Actions](https://github.com/Athmabelfort/windhawk-phoenix/actions).
-3. Aplique os binários do Phoenix sobre a pasta portátil usando o script [`scripts/apply-to-portable.ps1`](scripts/apply-to-portable.ps1) (um backup automático dos originais é criado em `_backup-original`).
+1. Acesse a [última Release do Windhawk Phoenix](https://github.com/Athmabelfort/windhawk-phoenix/releases/latest) e baixe **`windhawk-phoenix-setup.exe`**.
+2. Execute o instalador e escolha **Instalação Padrão (Recomendado)** ou **Instalação Portátil**.
+3. Pronto! Quando uma nova versão sair, o próprio Windhawk Phoenix avisa dentro do aplicativo e permite atualizar automaticamente em um clique.
+
+> **Nota sobre o Windows SmartScreen:** por ser um projeto open-source sem certificado pago de assinatura digital, o Windows pode exibir *"Mais informações → Executar assim mesmo"* na primeira execução do instalador.
 
 ---
 
